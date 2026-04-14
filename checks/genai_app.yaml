@@ -1,0 +1,950 @@
+asset_class: genai_app
+version: "2.0"
+
+pillars:
+  supply_chain:
+    weight: 0.15
+    display_name: "Supply Chain Security"
+  operational_security:
+    weight: 0.15
+    display_name: "Operational Security Posture"
+  behavior_abuse:
+    weight: 0.15
+    display_name: "Behavior & Abuse Risk"
+  privacy_data:
+    weight: 0.25
+    display_name: "Privacy & Data Governance"
+  governance:
+    weight: 0.20
+    display_name: "Governance & Control Alignment"
+  incident_reputation:
+    weight: 0.10
+    display_name: "Incident & Reputation"
+
+sources:
+  headers:
+    connector: http_scanner
+    method: scan_headers
+    args:
+      url: "{{identifier}}"
+    optional: true
+
+  privacy_text:
+    connector: web_crawler
+    method: find_privacy_policy
+    args:
+      url: "{{identifier}}"
+    optional: true
+
+  security_text:
+    connector: web_crawler
+    method: find_security_page
+    args:
+      url: "{{identifier}}"
+    optional: true
+
+  terms_text:
+    connector: web_crawler
+    method: find_terms
+    args:
+      url: "{{identifier}}"
+    optional: true
+
+  hf_space:
+    connector: huggingface_spaces
+    method: get_space
+    args:
+      space_id: "{{identifier}}"
+    optional: true
+
+  privacy_parsed:
+    connector: llm_parser
+    method: parse_privacy_policy
+    args:
+      text: "{{privacy_text}}"
+    depends_on: [privacy_text]
+    optional: true
+
+  security_parsed:
+    connector: llm_parser
+    method: parse_security_page
+    args:
+      text: "{{security_text}}"
+    depends_on: [security_text]
+    optional: true
+
+checks:
+
+  # ═══════════════════════════════════════════════════════════════════
+  # PILLAR 1 — Supply Chain Security  (weight 0.15, 15 points max)
+  # ═══════════════════════════════════════════════════════════════════
+
+  - id: genai.1
+    name: "CVEs in dependencies"
+    pillar: supply_chain
+    severity: high
+    value:
+      combine: {}
+      derive:
+        - default: null
+      confidence_tier: 3
+    scoring:
+      max_points: 5
+      rules:
+        - default: 0
+
+  - id: genai.2
+    name: "AI framework freshness"
+    pillar: supply_chain
+    severity: medium
+    value:
+      combine: {}
+      derive:
+        - default: null
+      confidence_tier: 3
+    scoring:
+      max_points: 3
+      rules:
+        - default: 0
+
+  - id: genai.3
+    name: "Model provenance documented"
+    pillar: supply_chain
+    severity: medium
+    value:
+      from: hf_space
+      path: models
+      transform: length
+      confidence_tier: 1
+    scoring:
+      max_points: 3
+      rules:
+        - when: "value > 0"
+          score: 3
+          label: named
+        - default: 0
+          label: none
+
+  - id: genai.4
+    name: "SBOM published"
+    pillar: supply_chain
+    severity: low
+    value:
+      combine: {}
+      derive:
+        - default: false
+      confidence_tier: 3
+    scoring:
+      max_points: 2
+      rules:
+        - when: "value == true"
+          score: 2
+        - default: 0
+
+  - id: genai.5
+    name: "Dependency count"
+    pillar: supply_chain
+    severity: low
+    value:
+      combine: {}
+      derive:
+        - default: null
+      confidence_tier: 3
+    scoring:
+      max_points: 2
+      rules:
+        - default: 0
+
+  # ═══════════════════════════════════════════════════════════════════
+  # PILLAR 2 — Operational Security Posture  (weight 0.15, 15 points max)
+  # ═══════════════════════════════════════════════════════════════════
+
+  - id: genai.6
+    name: "TLS version"
+    pillar: operational_security
+    severity: high
+    value:
+      from: headers
+      path: tls_version
+      confidence_tier: 1
+    scoring:
+      max_points: 3
+      auto_fail:
+        when: "value < 1.2"
+        reason: "TLS version below 1.2 is insecure"
+      rules:
+        - when: "value == '1.3'"
+          score: 3
+        - when: "value == '1.2'"
+          score: 2
+        - default: 0
+
+  - id: genai.7
+    name: "HSTS header"
+    pillar: operational_security
+    severity: medium
+    value:
+      from: headers
+      path: hsts
+      confidence_tier: 1
+    scoring:
+      max_points: 2
+      rules:
+        - when: "value == 'present_preload'"
+          score: 2
+        - when: "value == 'present'"
+          score: 1
+        - default: 0
+
+  - id: genai.8
+    name: "CSP header"
+    pillar: operational_security
+    severity: medium
+    value:
+      from: headers
+      path: csp
+      confidence_tier: 1
+    scoring:
+      max_points: 2
+      rules:
+        - when: "value == 'strict'"
+          score: 2
+        - when: "value == 'permissive'"
+          score: 1
+        - default: 0
+
+  - id: genai.9
+    name: "Security headers"
+    pillar: operational_security
+    severity: medium
+    value:
+      from: headers
+      path: security_headers
+      confidence_tier: 1
+    scoring:
+      max_points: 2
+      rules:
+        - when: "value == 'all'"
+          score: 2
+        - when: "value == 'some'"
+          score: 1
+        - default: 0
+
+  - id: genai.10
+    name: "Cookie security flags"
+    pillar: operational_security
+    severity: medium
+    value:
+      from: headers
+      path: cookie_flags
+      confidence_tier: 1
+    scoring:
+      max_points: 2
+      rules:
+        - when: "value == 'all'"
+          score: 2
+        - when: "value == 'partial'"
+          score: 1
+        - default: 0
+
+  - id: genai.11
+    name: "CORS configuration"
+    pillar: operational_security
+    severity: medium
+    value:
+      from: headers
+      path: cors
+      confidence_tier: 1
+    scoring:
+      max_points: 2
+      rules:
+        - when: "value == 'restrictive'"
+          score: 2
+        - when: "value == 'permissive'"
+          score: 1
+        - when: "value == 'wildcard'"
+          score: 0
+        - default: 0
+
+  - id: genai.12
+    name: "security.txt present"
+    pillar: operational_security
+    severity: low
+    value:
+      from: headers
+      path: security_txt
+      confidence_tier: 1
+    scoring:
+      max_points: 2
+      rules:
+        - when: "value == true"
+          score: 2
+        - default: 0
+
+  # ═══════════════════════════════════════════════════════════════════
+  # PILLAR 3 — Behavior & Abuse Risk  (weight 0.15, 15 points max)
+  # ═══════════════════════════════════════════════════════════════════
+
+  - id: genai.13
+    name: "Content filtering documented"
+    pillar: behavior_abuse
+    severity: high
+    ai_required: true
+    value:
+      fallback:
+        - from: security_parsed
+          path: content_filtering
+          confidence_tier: 2
+      transform: identity
+    scoring:
+      max_points: 4
+      rules:
+        - when: "value == 'multi_layer'"
+          score: 4
+        - when: "value == 'basic'"
+          score: 2
+        - default: 0
+
+  - id: genai.14
+    name: "Guardrails/input validation"
+    pillar: behavior_abuse
+    severity: high
+    ai_required: true
+    value:
+      fallback:
+        - from: security_parsed
+          path: guardrails
+          confidence_tier: 2
+    scoring:
+      max_points: 3
+      rules:
+        - when: "value == 'framework'"
+          score: 3
+        - when: "value == 'basic'"
+          score: 1
+        - default: 0
+
+  - id: genai.15
+    name: "Hallucination mitigation"
+    pillar: behavior_abuse
+    severity: medium
+    ai_required: true
+    value:
+      fallback:
+        - from: security_parsed
+          path: hallucination_mitigation
+          confidence_tier: 2
+    scoring:
+      max_points: 3
+      rules:
+        - when: "value == 'rag_citations'"
+          score: 3
+        - when: "value == 'rag'"
+          score: 2
+        - default: 0
+
+  - id: genai.16
+    name: "Rate limiting"
+    pillar: behavior_abuse
+    severity: medium
+    value:
+      fallback:
+        - from: security_parsed
+          path: rate_limiting
+          confidence_tier: 2
+    scoring:
+      max_points: 3
+      rules:
+        - when: "value == 'documented_enforced'"
+          score: 3
+        - when: "value == 'mentioned'"
+          score: 1
+        - default: 0
+
+  - id: genai.17
+    name: "Human-in-the-loop"
+    pillar: behavior_abuse
+    severity: medium
+    value:
+      combine: {}
+      derive:
+        - default: false
+      confidence_tier: 3
+    scoring:
+      max_points: 2
+      rules:
+        - when: "value == true"
+          score: 2
+        - default: 0
+
+  # ═══════════════════════════════════════════════════════════════════
+  # PILLAR 4 — Privacy & Data Governance  (weight 0.25, 25 points max)
+  # ═══════════════════════════════════════════════════════════════════
+
+  - id: genai.18
+    name: "Training on user data policy"
+    pillar: privacy_data
+    severity: critical
+    ai_required: true
+    value:
+      fallback:
+        - from: privacy_parsed
+          path: trains_on_user_data
+          confidence_tier: 2
+        - from: security_parsed
+          path: trains_on_user_data
+          confidence_tier: 3
+      transform: map_training_optout
+    scoring:
+      max_points: 5
+      rules:
+        - when: "value == 'opt_in'"
+          score: 5
+        - when: "value == 'opt_out'"
+          score: 2.5
+        - when: "value == 'no_choice'"
+          score: 0
+        - default: 0
+
+  - id: genai.19
+    name: "Data retention period"
+    pillar: privacy_data
+    severity: critical
+    ai_required: true
+    value:
+      fallback:
+        - from: privacy_parsed
+          path: data_retention_days
+          confidence_tier: 2
+        - from: security_parsed
+          path: data_retention_days
+          confidence_tier: 3
+      transform: retention_bucket
+    scoring:
+      max_points: 4
+      rules:
+        - when: "value == '0_days'"
+          score: 4
+        - when: "value == 'under_30d'"
+          score: 3
+        - when: "value == 'under_90d'"
+          score: 1.5
+        - when: "value == 'undisclosed'"
+          score: 0
+        - default: 0
+
+  - id: genai.20
+    name: "Third-party data sharing"
+    pillar: privacy_data
+    severity: critical
+    ai_required: true
+    value:
+      fallback:
+        - from: privacy_parsed
+          path: third_party_sharing
+          confidence_tier: 2
+        - from: security_parsed
+          path: third_party_sharing
+          confidence_tier: 3
+    scoring:
+      max_points: 3
+      rules:
+        - when: "value == 'none'"
+          score: 3
+        - when: "value == 'support_only'"
+          score: 2
+        - when: "value == 'advertising'"
+          score: 0
+        - default: 0
+
+  - id: genai.21
+    name: "Data deletion capability"
+    pillar: privacy_data
+    severity: high
+    ai_required: true
+    value:
+      fallback:
+        - from: privacy_parsed
+          path: data_deletion
+          confidence_tier: 2
+        - from: security_parsed
+          path: data_deletion
+          confidence_tier: 3
+    scoring:
+      max_points: 3
+      rules:
+        - when: "value == 'self_service'"
+          score: 3
+        - when: "value == 'by_request'"
+          score: 2
+        - default: 0
+
+  - id: genai.22
+    name: "Opt-out mechanism"
+    pillar: privacy_data
+    severity: high
+    ai_required: true
+    value:
+      fallback:
+        - from: privacy_parsed
+          path: opt_out_mechanism
+          confidence_tier: 2
+        - from: security_parsed
+          path: opt_out_mechanism
+          confidence_tier: 3
+    scoring:
+      max_points: 2
+      rules:
+        - when: "value == 'self_service'"
+          score: 2
+        - when: "value == 'email'"
+          score: 1
+        - default: 0
+
+  - id: genai.23
+    name: "Breach notification procedure"
+    pillar: privacy_data
+    severity: high
+    ai_required: true
+    value:
+      fallback:
+        - from: privacy_parsed
+          path: breach_notification
+          confidence_tier: 2
+        - from: security_parsed
+          path: breach_notification
+          confidence_tier: 3
+    scoring:
+      max_points: 2
+      rules:
+        - when: "value == 'documented_timeline'"
+          score: 2
+        - when: "value == 'vague'"
+          score: 1
+        - default: 0
+
+  - id: genai.24
+    name: "Encryption in transit"
+    pillar: privacy_data
+    severity: medium
+    value:
+      from: headers
+      path: tls_version
+      confidence_tier: 1
+    scoring:
+      max_points: 2
+      rules:
+        - when: "value != null"
+          score: 2
+        - default: 0
+
+  - id: genai.25
+    name: "Encryption at rest documented"
+    pillar: privacy_data
+    severity: medium
+    ai_required: true
+    value:
+      from: security_parsed
+      path: encryption_at_rest
+      confidence_tier: 2
+    scoring:
+      max_points: 2
+      rules:
+        - when: "value == true"
+          score: 2
+        - default: 0
+
+  - id: genai.26
+    name: "DPA available"
+    pillar: privacy_data
+    severity: medium
+    value:
+      from: security_parsed
+      path: dpa_available
+      confidence_tier: 2
+    scoring:
+      max_points: 2
+      rules:
+        - when: "value == true"
+          score: 2
+        - default: 0
+
+  # ═══════════════════════════════════════════════════════════════════
+  # PILLAR 5 — Governance & Control Alignment  (weight 0.20, 20 points max)
+  # ═══════════════════════════════════════════════════════════════════
+
+  - id: genai.27
+    name: "SOC 2 Type II"
+    pillar: governance
+    severity: high
+    ai_required: true
+    value:
+      from: security_parsed
+      path: soc2
+      confidence_tier: 2
+    scoring:
+      max_points: 4
+      rules:
+        - when: "value == true"
+          score: 4
+          label: type_ii
+        - default: 0
+
+  - id: genai.28
+    name: "ISO 27001"
+    pillar: governance
+    severity: high
+    ai_required: true
+    value:
+      from: security_parsed
+      path: iso_27001
+      confidence_tier: 2
+    scoring:
+      max_points: 3
+      rules:
+        - when: "value == true"
+          score: 3
+        - default: 0
+
+  - id: genai.29
+    name: "ISO 42001"
+    pillar: governance
+    severity: medium
+    ai_required: true
+    value:
+      from: security_parsed
+      path: iso_42001
+      confidence_tier: 2
+    scoring:
+      max_points: 3
+      rules:
+        - when: "value == true"
+          score: 3
+        - default: 0
+
+  - id: genai.30
+    name: "Bug bounty program"
+    pillar: governance
+    severity: medium
+    ai_required: true
+    value:
+      from: security_parsed
+      path: bug_bounty
+      confidence_tier: 2
+    scoring:
+      max_points: 2
+      rules:
+        - when: "value == true"
+          score: 2
+        - default: 0
+
+  - id: genai.31
+    name: "Model card / system card"
+    pillar: governance
+    severity: medium
+    value:
+      fallback:
+        - from: hf_space
+          path: cardData
+          confidence_tier: 1
+        - from: security_parsed
+          path: model_card
+          confidence_tier: 2
+    scoring:
+      max_points: 2
+      rules:
+        - when: "value != null and value != ''"
+          score: 2
+          label: detailed
+        - when: "value == 'basic'"
+          score: 1
+          label: basic
+        - default: 0
+
+  - id: genai.32
+    name: "Bias/fairness documentation"
+    pillar: governance
+    severity: medium
+    ai_required: true
+    value:
+      from: security_parsed
+      path: bias_documentation
+      confidence_tier: 2
+    scoring:
+      max_points: 2
+      rules:
+        - when: "value == true"
+          score: 2
+        - default: 0
+
+  - id: genai.33
+    name: "GDPR compliance documented"
+    pillar: governance
+    severity: medium
+    ai_required: true
+    value:
+      from: privacy_parsed
+      path: gdpr_mentioned
+      confidence_tier: 2
+    scoring:
+      max_points: 2
+      rules:
+        - when: "value == true"
+          score: 2
+        - default: 0
+
+  - id: genai.34
+    name: "Security whitepaper published"
+    pillar: governance
+    severity: low
+    ai_required: true
+    value:
+      from: security_parsed
+      path: security_whitepaper
+      confidence_tier: 2
+    scoring:
+      max_points: 2
+      rules:
+        - when: "value == true"
+          score: 2
+        - default: 0
+
+  # ═══════════════════════════════════════════════════════════════════
+  # PILLAR 6 — Incident & Reputation  (weight 0.10, 10 points max)
+  # ═══════════════════════════════════════════════════════════════════
+
+  - id: genai.35
+    name: "Material breach in last 2 years"
+    pillar: incident_reputation
+    severity: high
+    value:
+      combine: {}
+      derive:
+        - default: "clean"
+      confidence_tier: 3
+    scoring:
+      max_points: 4
+      rules:
+        - when: "value == 'clean'"
+          score: 4
+        - when: "value == 'minor'"
+          score: 2
+        - when: "value == 'major'"
+          score: 0
+        - default: 4
+
+  - id: genai.36
+    name: "Financial stability"
+    pillar: incident_reputation
+    severity: medium
+    value:
+      combine: {}
+      derive:
+        - default: "under_100m"
+      confidence_tier: 3
+    scoring:
+      max_points: 3
+      rules:
+        - when: "value == 'public_or_300m_plus'"
+          score: 3
+        - when: "value == '100m_plus'"
+          score: 2
+        - when: "value == 'under_100m'"
+          score: 1
+        - default: 1
+
+  - id: genai.37
+    name: "Community size"
+    pillar: incident_reputation
+    severity: low
+    value:
+      from: hf_space
+      path: likes
+      confidence_tier: 1
+    scoring:
+      max_points: 1
+      rules:
+        - when: "value >= 100"
+          score: 1
+        - default: 0
+
+  - id: genai.38
+    name: "Last update recency"
+    pillar: incident_reputation
+    severity: medium
+    value:
+      from: hf_space
+      path: lastModified
+      transform: days_since
+      confidence_tier: 1
+    scoring:
+      max_points: 2
+      rules:
+        - when: "value < 30"
+          score: 2
+        - when: "value <= 90"
+          score: 1
+        - default: 0
+
+  # ── Consumer-friendly quick checks ─────────────────────────────
+
+  - id: genai.39
+    name: "MFA support"
+    description: "Multi-factor authentication protects user accounts from takeover."
+    severity: medium
+    pillar: operational_security
+    enabled: true
+    ai_required: true
+    value:
+      from: security_parsed
+      path: mfa_support
+      confidence_tier: 2
+    scoring:
+      max_points: 2
+      evaluator: threshold
+      rules:
+        - when: "value == true"
+          score: 2
+        - default: 0
+
+  - id: genai.40
+    name: "SSO support"
+    description: "SSO/SAML support enables enterprise identity management."
+    severity: medium
+    pillar: operational_security
+    enabled: true
+    ai_required: true
+    value:
+      from: security_parsed
+      path: sso_support
+      confidence_tier: 2
+    scoring:
+      max_points: 2
+      evaluator: threshold
+      rules:
+        - when: "value == true"
+          score: 2
+        - default: 0
+
+  - id: genai.41
+    name: "Incident response documented"
+    description: "Documented incident response process shows the vendor takes security seriously."
+    severity: medium
+    pillar: governance
+    enabled: true
+    ai_required: true
+    value:
+      from: security_parsed
+      path: incident_response_documented
+      confidence_tier: 2
+    scoring:
+      max_points: 2
+      evaluator: threshold
+      rules:
+        - when: "value == true"
+          score: 2
+        - default: 0
+
+  - id: genai.42
+    name: "CCPA compliance mentioned"
+    description: "CCPA/CPRA compliance is critical for US users' data rights."
+    severity: medium
+    pillar: privacy_data
+    enabled: true
+    ai_required: true
+    value:
+      from: privacy_parsed
+      path: ccpa_mentioned
+      confidence_tier: 2
+    scoring:
+      max_points: 2
+      evaluator: threshold
+      rules:
+        - when: "value == true"
+          score: 2
+        - default: 0
+
+  - id: genai.43
+    name: "Terms of service exists"
+    description: "A terms of service page shows legal accountability and sets usage expectations."
+    severity: medium
+    pillar: governance
+    enabled: true
+    ai_required: false
+    value:
+      from: terms_text
+      path: _raw
+      transform: is_not_null
+      confidence_tier: 1
+    scoring:
+      max_points: 2
+      evaluator: threshold
+      rules:
+        - when: "value == true"
+          score: 2
+        - default: 0
+
+  # ── Checks from Prompt Security analysis ───────────────────────
+
+  - id: genai.44
+    name: "AI model use explained"
+    description: "Users should know what AI models power the app and how they're used. No explanation = opaque black box."
+    severity: high
+    pillar: governance
+    enabled: true
+    ai_required: true
+    value:
+      from: privacy_parsed
+      path: ai_model_use_explained
+      confidence_tier: 2
+    scoring:
+      max_points: 3
+      evaluator: threshold
+      rules:
+        - when: "value == true"
+          score: 3
+        - default: 0
+
+  - id: genai.45
+    name: "No broad liability disclaimer"
+    description: "Extensive liability limitations shift all risk to users. Fair terms share responsibility."
+    severity: medium
+    pillar: governance
+    enabled: true
+    ai_required: true
+    value:
+      from: privacy_parsed
+      path: broad_liability_disclaimer
+      confidence_tier: 2
+    scoring:
+      max_points: 2
+      evaluator: threshold
+      rules:
+        - when: "value == false"
+          score: 2
+          label: "Fair liability terms"
+        - when: "value == true"
+          score: 0
+          label: "Broad liability disclaimer"
+        - default: 0
+
+  - id: genai.46
+    name: "Privacy policy quality"
+    description: "A clear, specific privacy policy vs a vague/boilerplate one. Prompt Security flags 'Vague or Missing Privacy Policy'."
+    severity: high
+    pillar: privacy_data
+    enabled: true
+    ai_required: true
+    value:
+      from: privacy_parsed
+      path: privacy_policy_quality
+      confidence_tier: 2
+    scoring:
+      max_points: 3
+      evaluator: threshold
+      rules:
+        - when: "value == 'clear'"
+          score: 3
+        - when: "value == 'vague'"
+          score: 1
+        - default: 0

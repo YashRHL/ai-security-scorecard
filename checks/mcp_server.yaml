@@ -1,0 +1,1307 @@
+asset_class: mcp_server
+version: "2.0"
+
+pillars:
+  supply_chain: { weight: 0.30, display_name: "Supply Chain Security" }
+  operational_security: { weight: 0.20, display_name: "Operational Security Posture" }
+  behavior_abuse: { weight: 0.15, display_name: "Behavior & Abuse Risk" }
+  privacy_data: { weight: 0.10, display_name: "Privacy & Data Governance" }
+  governance: { weight: 0.10, display_name: "Governance & Control Alignment" }
+  incident_reputation: { weight: 0.15, display_name: "Incident & Reputation" }
+
+# ---------------------------------------------------------------------------
+# Sources — form a DAG; each node produces a dict available to downstream
+# ---------------------------------------------------------------------------
+sources:
+  registry:
+    connector: mcp_registry
+    method: fetch
+    args: { identifier: "{{identifier}}" }
+
+  context:
+    derive:
+      repo_url: "{{registry.repository.url}}"
+      ecosystem: "{{registry.packages[0].registryType}}"
+      package_name: "{{registry.packages[0].identifier}}"
+      package_version: "{{registry.packages[0].version}}"
+      transport_type: "{{registry.packages[0].transport.type}}"
+      transport_url: "{{registry.packages[0].transport.url}}"
+    depends_on: [registry]
+
+  owner_repo:
+    derive:
+      _raw: "{{context.repo_url}}"
+    transform: parse_github_url
+    depends_on: [context]
+    optional: true
+
+  gh_repo:
+    connector: github
+    method: get_repo
+    args: { owner: "{{owner_repo.owner}}", repo: "{{owner_repo.repo}}" }
+    depends_on: [owner_repo]
+    optional: true
+
+  gh_community:
+    connector: github
+    method: get_community_profile
+    args: { owner: "{{owner_repo.owner}}", repo: "{{owner_repo.repo}}" }
+    depends_on: [owner_repo]
+    optional: true
+
+  gh_contributors:
+    connector: github
+    method: get_contributors
+    args: { owner: "{{owner_repo.owner}}", repo: "{{owner_repo.repo}}" }
+    depends_on: [owner_repo]
+    optional: true
+
+  gh_gitignore:
+    connector: github_code
+    method: get_file_content
+    args: { owner: "{{owner_repo.owner}}", repo: "{{owner_repo.repo}}", path: ".gitignore" }
+    depends_on: [owner_repo]
+    optional: true
+
+  gh_tree:
+    connector: github
+    method: get_tree
+    args: { owner: "{{owner_repo.owner}}", repo: "{{owner_repo.repo}}" }
+    depends_on: [owner_repo]
+    optional: true
+
+  deps_project:
+    connector: deps_dev
+    method: get_project
+    args: { github_url: "{{context.repo_url}}" }
+    depends_on: [context]
+    when: "{{context.repo_url}}"
+    optional: true
+
+  deps_version:
+    connector: deps_dev
+    method: get_version
+    args: { system: "{{context.ecosystem}}", package: "{{context.package_name}}", version: "{{context.package_version}}" }
+    depends_on: [context]
+    when: "{{context.package_name}}"
+    optional: true
+
+  deps_dependencies:
+    connector: deps_dev
+    method: get_dependencies
+    args: { system: "{{context.ecosystem}}", package: "{{context.package_name}}", version: "{{context.package_version}}" }
+    depends_on: [context]
+    when: "{{context.package_name}}"
+    optional: true
+
+  deps_capabilities:
+    connector: deps_dev
+    method: get_capabilities
+    args: { system: "{{context.ecosystem}}", package: "{{context.package_name}}", version: "{{context.package_version}}" }
+    depends_on: [context]
+    when: "{{context.package_name}}"
+    optional: true
+
+  deps_similar:
+    connector: deps_dev
+    method: get_similar_packages
+    args: { system: "{{context.ecosystem}}", package: "{{context.package_name}}" }
+    depends_on: [context]
+    when: "{{context.package_name}}"
+    optional: true
+
+  osv:
+    connector: osv
+    method: query
+    args: { name: "{{context.package_name}}", ecosystem: "{{context.ecosystem}}" }
+    depends_on: [context]
+    when: "{{context.package_name}}"
+    optional: true
+
+  cisa_kev:
+    connector: cisa_kev
+    method: check_multiple
+    args: { cve_ids: "{{osv.vulns}}" }
+    depends_on: [osv]
+    optional: true
+
+  gh_releases:
+    connector: github
+    method: get_releases
+    args: { owner: "{{owner_repo.owner}}", repo: "{{owner_repo.repo}}" }
+    depends_on: [owner_repo]
+    optional: true
+
+  npm:
+    connector: npm
+    method: fetch
+    args: { identifier: "{{context.package_name}}" }
+    depends_on: [context]
+    optional: true
+
+  pypi:
+    connector: pypi
+    method: fetch
+    args: { identifier: "{{context.package_name}}" }
+    depends_on: [context]
+    optional: true
+
+  npm_downloads:
+    connector: npm
+    method: get_weekly_downloads
+    args: { package: "{{context.package_name}}" }
+    depends_on: [context]
+    optional: true
+
+  pypi_downloads:
+    connector: pypi
+    method: get_recent_downloads
+    args: { package: "{{context.package_name}}" }
+    depends_on: [context]
+    optional: true
+
+# ---------------------------------------------------------------------------
+# Checks
+# ---------------------------------------------------------------------------
+checks:
+
+  # ==========================================================================
+  # SUPPLY CHAIN SECURITY  (pillar: supply_chain)
+  # ==========================================================================
+
+  - id: mcp.1
+    name: "Known CVEs in own code"
+    description: "Count of known CVEs reported against this package's own code via OSV."
+    severity: critical
+    pillar: supply_chain
+    enabled: true
+    ai_required: false
+    value:
+      from: osv
+      path: vulns
+      transform: length
+      confidence_tier: 1
+    scoring:
+      max_points: 8
+      evaluator: threshold
+      rules:
+        - when: "value == 0"
+          score: 8
+        - when: "value <= 3"
+          score: 4
+        - default: 0
+      auto_fail:
+        when: "any_critical_cve"
+        reason: "Critical CVE found in own code"
+
+  - id: mcp.2
+    name: "Known CVEs in dependencies"
+    description: "Number of dependency nodes carrying known CVEs."
+    severity: critical
+    pillar: supply_chain
+    enabled: true
+    ai_required: false
+    value:
+      from: deps_dependencies
+      path: nodes
+      transform: length
+      confidence_tier: 1
+    scoring:
+      max_points: 6
+      evaluator: threshold
+      rules:
+        - when: "value == 0"
+          score: 6
+        - when: "value <= 5"
+          score: 3
+        - default: 0
+
+  - id: mcp.3
+    name: "Worst CVSS severity"
+    description: "Highest CVSS score across all known vulnerabilities."
+    severity: critical
+    pillar: supply_chain
+    enabled: true
+    ai_required: false
+    value:
+      from: osv
+      path: vulns
+      transform: max_cvss
+      confidence_tier: 1
+    scoring:
+      max_points: 4
+      evaluator: threshold
+      rules:
+        - when: "value < 4.0"
+          score: 4
+        - when: "value < 7.0"
+          score: 2
+        - when: "value >= 7.0"
+          score: 0
+        - default: 4
+
+  - id: mcp.4
+    name: "On CISA actively exploited list"
+    description: "Whether any CVE for this package appears on the CISA Known Exploited Vulnerabilities catalogue."
+    severity: critical
+    pillar: supply_chain
+    enabled: true
+    ai_required: false
+    value:
+      from: cisa_kev
+      path: _raw
+      transform: any_values_true
+      confidence_tier: 1
+    scoring:
+      max_points: 3
+      evaluator: threshold
+      rules:
+        - when: "value == false"
+          score: 3
+        - when: "value == true"
+          score: 0
+        - default: 3
+      auto_fail:
+        when: "value == true"
+        reason: "Package CVE appears on CISA KEV list"
+
+  - id: mcp.12
+    name: "Transitive dependency count"
+    description: "Total number of transitive dependencies — large trees increase attack surface."
+    severity: medium
+    pillar: supply_chain
+    enabled: true
+    ai_required: false
+    value:
+      from: deps_dependencies
+      path: nodes
+      transform: length
+      confidence_tier: 1
+    scoring:
+      max_points: 2
+      evaluator: threshold
+      rules:
+        - when: "value < 20"
+          score: 2
+        - when: "value <= 100"
+          score: 1
+        - when: "value > 100"
+          score: 0
+        - default: 2
+
+  - id: mcp.13
+    name: "Typosquatting risk"
+    description: "Whether suspiciously similar package names exist in the same ecosystem."
+    severity: medium
+    pillar: supply_chain
+    enabled: true
+    ai_required: false
+    value:
+      from: deps_similar
+      path: packages
+      transform: length
+      confidence_tier: 1
+    scoring:
+      max_points: 2
+      evaluator: threshold
+      rules:
+        - when: "value == 0"
+          score: 2
+        - default: 0
+
+  - id: mcp.14
+    name: "Package signed + SLSA provenance"
+    description: "Whether the published package is cryptographically signed and has verifiable SLSA provenance."
+    severity: medium
+    pillar: supply_chain
+    enabled: true
+    ai_required: false
+    value:
+      combine:
+        npm_signed:
+          from: npm
+          path: _raw
+          transform: npm_is_signed
+        pypi_signed:
+          from: pypi
+          path: _raw
+          transform: pypi_is_signed
+        has_slsa:
+          from: deps_version
+          path: slsaProvenances
+          transform: any_verified
+      derive:
+        - when: "(npm_signed or pypi_signed) and has_slsa"
+          result: "signed_and_slsa"
+        - when: "npm_signed or pypi_signed"
+          result: "signed_only"
+        - default: "unsigned"
+      confidence_tier: 1
+    scoring:
+      max_points: 2
+      evaluator: threshold
+      rules:
+        - when: "value == 'signed_and_slsa'"
+          score: 2
+        - when: "value == 'signed_only'"
+          score: 1
+        - default: 0
+
+  # ==========================================================================
+  # BEHAVIOR & ABUSE RISK  (pillar: behavior_abuse)
+  # ==========================================================================
+
+  - id: mcp.6
+    name: "Dangerous system capabilities"
+    description: "Declared or detected runtime capabilities (filesystem, network, process) that expand blast radius."
+    severity: critical
+    pillar: behavior_abuse
+    enabled: true
+    ai_required: false
+    value:
+      from: deps_capabilities
+      path: capabilities
+      transform: classify_capabilities
+      confidence_tier: 1
+    scoring:
+      max_points: 3
+      evaluator: threshold
+      rules:
+        - when: "value == 'NONE'"
+          score: 3
+        - when: "value == 'FILESYSTEM'"
+          score: 2
+        - default: 0
+
+  - id: mcp.7
+    name: "Transport type"
+    description: "MCP transport mechanism — stdio is local-only and safer; remote transports increase exposure."
+    severity: high
+    pillar: behavior_abuse
+    enabled: true
+    ai_required: false
+    value:
+      from: context
+      path: transport_type
+      confidence_tier: 1
+    scoring:
+      max_points: 4
+      evaluator: threshold
+      rules:
+        - when: "value == 'stdio'"
+          score: 4
+        - when: "value == 'streamable-http'"
+          score: 2
+        - default: 0
+
+  - id: mcp.8
+    name: "Remote URL publicly exposed"
+    description: "Whether the MCP server exposes a publicly reachable remote URL."
+    severity: high
+    pillar: behavior_abuse
+    enabled: true
+    ai_required: false
+    value:
+      from: context
+      path: transport_url
+      transform: is_not_null
+      confidence_tier: 1
+    scoring:
+      max_points: 3
+      evaluator: threshold
+      rules:
+        - when: "value == false"
+          score: 3
+        - when: "value == true"
+          score: 0
+        - default: 3
+
+  - id: mcp.9
+    name: "Malicious install scripts"
+    description: "Whether the npm package defines postinstall/preinstall lifecycle scripts that run arbitrary code on install."
+    severity: high
+    pillar: behavior_abuse
+    enabled: true
+    ai_required: false
+    value:
+      combine:
+        raw_scripts:
+          from: npm
+          path: _raw
+          transform: npm_latest_scripts
+      derive:
+        - when: "raw_scripts and ('postinstall' in raw_scripts or 'preinstall' in raw_scripts)"
+          result: true
+        - default: false
+      confidence_tier: 1
+    scoring:
+      max_points: 3
+      evaluator: threshold
+      rules:
+        - when: "value == false"
+          score: 3
+        - when: "value == true"
+          score: 0
+        - default: 3
+
+  - id: mcp.10
+    name: "Version match (rug-pull check)"
+    description: "Whether the version advertised in the MCP registry matches the latest version in the upstream package registry."
+    severity: high
+    pillar: behavior_abuse
+    enabled: true
+    ai_required: false
+    value:
+      combine:
+        reg_ver:
+          from: context
+          path: package_version
+        npm_ver:
+          from: npm
+          path: _raw
+          transform: npm_latest_version
+        pypi_ver:
+          from: pypi
+          path: _raw
+          transform: pypi_latest_version
+      derive:
+        - when: "not reg_ver or (not npm_ver and not pypi_ver)"
+          result: true
+        - when: "npm_ver and reg_ver.lstrip('v') == npm_ver.lstrip('v')"
+          result: true
+        - when: "pypi_ver and reg_ver.lstrip('v') == pypi_ver.lstrip('v')"
+          result: true
+        - default: false
+      confidence_tier: 1
+    scoring:
+      max_points: 3
+      evaluator: threshold
+      rules:
+        - when: "value == true"
+          score: 3
+        - when: "value == false"
+          score: 0
+        - default: 3
+      auto_fail:
+        when: "value == false"
+        reason: "Registry version does not match upstream package version — possible rug-pull"
+
+  - id: mcp.11
+    name: "Binary artifacts in source"
+    description: "OpenSSF Scorecard Binary-Artifacts check — binary blobs in source increase supply-chain risk."
+    severity: medium
+    pillar: behavior_abuse
+    enabled: true
+    ai_required: false
+    value:
+      from: deps_project
+      path: scorecard
+      transform: scorecard_check
+      transform_args: { name: "Binary-Artifacts" }
+      confidence_tier: 1
+    scoring:
+      max_points: 2
+      evaluator: threshold
+      rules:
+        - when: "value == 10"
+          score: 2
+        - default: 0
+
+  # ==========================================================================
+  # OPERATIONAL SECURITY POSTURE  (pillar: operational_security)
+  # ==========================================================================
+
+  - id: mcp.15
+    name: "OpenSSF Scorecard aggregate"
+    description: "Overall OpenSSF Scorecard score (0-10) for the source repository."
+    severity: medium
+    pillar: operational_security
+    enabled: true
+    ai_required: false
+    value:
+      from: deps_project
+      path: scorecard.overallScore
+      confidence_tier: 1
+    scoring:
+      max_points: 5
+      evaluator: proportional
+      rules:
+        - formula: "(value / 10) * max_points"
+
+  - id: mcp.16
+    name: "Code review practiced"
+    description: "OpenSSF Scorecard Code-Review check score."
+    severity: high
+    pillar: operational_security
+    enabled: true
+    ai_required: false
+    value:
+      from: deps_project
+      path: scorecard
+      transform: scorecard_check
+      transform_args: { name: "Code-Review" }
+      confidence_tier: 1
+    scoring:
+      max_points: 3
+      evaluator: threshold
+      rules:
+        - when: "value >= 7"
+          score: 3
+        - when: "value >= 4"
+          score: 2
+        - default: 0
+
+  - id: mcp.17
+    name: "Branch protection"
+    description: "OpenSSF Scorecard Branch-Protection check score."
+    severity: high
+    pillar: operational_security
+    enabled: true
+    ai_required: false
+    value:
+      from: deps_project
+      path: scorecard
+      transform: scorecard_check
+      transform_args: { name: "Branch-Protection" }
+      confidence_tier: 1
+    scoring:
+      max_points: 2
+      evaluator: threshold
+      rules:
+        - when: "value >= 7"
+          score: 2
+        - when: "value >= 4"
+          score: 1
+        - default: 0
+
+  - id: mcp.18
+    name: "SAST in CI"
+    description: "OpenSSF Scorecard SAST check score — whether static analysis runs in CI."
+    severity: medium
+    pillar: operational_security
+    enabled: true
+    ai_required: false
+    value:
+      from: deps_project
+      path: scorecard
+      transform: scorecard_check
+      transform_args: { name: "SAST" }
+      confidence_tier: 1
+    scoring:
+      max_points: 2
+      evaluator: threshold
+      rules:
+        - when: "value >= 7"
+          score: 2
+        - default: 0
+
+  - id: mcp.19
+    name: "Signed releases"
+    description: "OpenSSF Scorecard Signed-Releases check score."
+    severity: medium
+    pillar: operational_security
+    enabled: true
+    ai_required: false
+    value:
+      from: deps_project
+      path: scorecard
+      transform: scorecard_check
+      transform_args: { name: "Signed-Releases" }
+      confidence_tier: 1
+    scoring:
+      max_points: 2
+      evaluator: threshold
+      rules:
+        - when: "value >= 7"
+          score: 2
+        - default: 0
+
+  - id: mcp.20
+    name: "Dangerous GitHub Actions"
+    description: "OpenSSF Scorecard Dangerous-Workflow check — detects risky patterns in CI workflows."
+    severity: high
+    pillar: operational_security
+    enabled: true
+    ai_required: false
+    value:
+      from: deps_project
+      path: scorecard
+      transform: scorecard_check
+      transform_args: { name: "Dangerous-Workflow" }
+      confidence_tier: 1
+    scoring:
+      max_points: 2
+      evaluator: threshold
+      rules:
+        - when: "value == 10"
+          score: 2
+        - default: 0
+
+  - id: mcp.21
+    name: "Dependencies pinned in CI"
+    description: "OpenSSF Scorecard Pinned-Dependencies check score."
+    severity: medium
+    pillar: operational_security
+    enabled: true
+    ai_required: false
+    value:
+      from: deps_project
+      path: scorecard
+      transform: scorecard_check
+      transform_args: { name: "Pinned-Dependencies" }
+      confidence_tier: 1
+    scoring:
+      max_points: 2
+      evaluator: threshold
+      rules:
+        - when: "value >= 7"
+          score: 2
+        - when: "value >= 4"
+          score: 1
+        - default: 0
+
+  - id: mcp.22
+    name: "CI token permissions"
+    description: "OpenSSF Scorecard Token-Permissions check score."
+    severity: medium
+    pillar: operational_security
+    enabled: true
+    ai_required: false
+    value:
+      from: deps_project
+      path: scorecard
+      transform: scorecard_check
+      transform_args: { name: "Token-Permissions" }
+      confidence_tier: 1
+    scoring:
+      max_points: 2
+      evaluator: threshold
+      rules:
+        - when: "value >= 7"
+          score: 2
+        - default: 0
+
+  # ==========================================================================
+  # PRIVACY & DATA GOVERNANCE  (pillar: privacy_data)
+  # ==========================================================================
+
+  - id: mcp.5
+    name: "Hardcoded secrets in code"
+    description: "Whether the repository contains hardcoded secrets or credentials. Low confidence — cannot reliably detect without authenticated deep scanning."
+    severity: critical
+    pillar: privacy_data
+    enabled: true
+    ai_required: false
+    value:
+      combine: {}
+      derive:
+        - default: false
+      confidence_tier: 3
+    scoring:
+      max_points: 4
+      evaluator: threshold
+      rules:
+        - when: "value == false"
+          score: 4
+        - when: "value == true"
+          score: 0
+        - default: 4
+      auto_fail:
+        when: "value == true"
+        reason: "Hardcoded secrets detected in source code"
+
+  - id: mcp.23
+    name: ".env in .gitignore"
+    description: "Whether .env files are listed in the repository's .gitignore."
+    severity: high
+    pillar: privacy_data
+    enabled: true
+    ai_required: false
+    value:
+      from: gh_gitignore
+      path: _raw
+      transform: check_gitignore
+      transform_args: { pattern: ".env" }
+      confidence_tier: 1
+    scoring:
+      max_points: 2
+      evaluator: threshold
+      rules:
+        - when: "value == true"
+          score: 2
+        - default: 0
+
+  - id: mcp.24
+    name: ".env file committed"
+    description: "Whether a .env file has been committed into the repository tree."
+    severity: critical
+    pillar: privacy_data
+    enabled: true
+    ai_required: false
+    value:
+      from: gh_tree
+      path: _raw
+      transform: file_in_tree
+      transform_args: { pattern: ".env" }
+      confidence_tier: 1
+    scoring:
+      max_points: 2
+      evaluator: threshold
+      rules:
+        - when: "value == false"
+          score: 2
+        - when: "value == true"
+          score: 0
+        - default: 2
+
+  - id: mcp.25
+    name: "License clear on data handling"
+    description: "Whether the project has both a license file and a README — basic evidence of data-handling transparency."
+    severity: low
+    pillar: privacy_data
+    enabled: true
+    ai_required: false
+    value:
+      combine:
+        has_license:
+          from: gh_community
+          path: files.license
+          transform: is_not_null
+        has_readme:
+          from: gh_community
+          path: files.readme
+          transform: is_not_null
+      derive:
+        - when: "has_license and has_readme"
+          result: true
+        - default: false
+      confidence_tier: 1
+    scoring:
+      max_points: 2
+      evaluator: threshold
+      rules:
+        - when: "value == true"
+          score: 2
+        - default: 0
+
+  # ==========================================================================
+  # GOVERNANCE & CONTROL ALIGNMENT  (pillar: governance)
+  # ==========================================================================
+
+  - id: mcp.26
+    name: "SECURITY.md present"
+    description: "Whether the project publishes a security policy (SECURITY.md or equivalent)."
+    severity: high
+    pillar: governance
+    enabled: true
+    ai_required: false
+    value:
+      combine:
+        scorecard_policy:
+          from: deps_project
+          path: scorecard
+          transform: scorecard_check
+          transform_args: { name: "Security-Policy" }
+        community_security:
+          from: gh_community
+          path: files.security
+          transform: is_not_null
+      derive:
+        - when: "scorecard_policy and scorecard_policy >= 7"
+          result: "detailed"
+        - when: "community_security"
+          result: "basic"
+        - default: "absent"
+      confidence_tier: 1
+    scoring:
+      max_points: 3
+      evaluator: threshold
+      rules:
+        - when: "value == 'detailed'"
+          score: 3
+        - when: "value == 'basic'"
+          score: 2
+        - default: 0
+
+  - id: mcp.27
+    name: "License OSI-approved"
+    description: "Whether the project uses a recognized OSI-approved open-source license."
+    severity: high
+    pillar: governance
+    enabled: true
+    ai_required: false
+    value:
+      combine:
+        community_license:
+          from: gh_community
+          path: files.license.spdx_id
+        scorecard_license:
+          from: deps_project
+          path: scorecard
+          transform: scorecard_check
+          transform_args: { name: "License" }
+      derive:
+        - when: "scorecard_license and scorecard_license >= 7"
+          result: "osi_approved"
+        - when: "community_license and community_license != 'NOASSERTION'"
+          result: "non_standard"
+        - default: "none"
+      confidence_tier: 1
+    scoring:
+      max_points: 3
+      evaluator: threshold
+      rules:
+        - when: "value == 'osi_approved'"
+          score: 3
+        - when: "value == 'non_standard'"
+          score: 1
+        - default: 0
+
+  - id: mcp.28
+    name: "Dependabot/Renovate configured"
+    description: "OpenSSF Scorecard Dependency-Update-Tool check — whether automated dependency updates are configured."
+    severity: medium
+    pillar: governance
+    enabled: true
+    ai_required: false
+    value:
+      from: deps_project
+      path: scorecard
+      transform: scorecard_check
+      transform_args: { name: "Dependency-Update-Tool" }
+      confidence_tier: 1
+    scoring:
+      max_points: 2
+      evaluator: threshold
+      rules:
+        - when: "value == 10"
+          score: 2
+        - default: 0
+
+  - id: mcp.29
+    name: "Listed on official MCP Registry"
+    description: "Whether the server is present on the official MCP registry."
+    severity: high
+    pillar: governance
+    enabled: true
+    ai_required: false
+    value:
+      from: registry
+      path: _meta
+      transform: is_not_null
+      confidence_tier: 1
+    scoring:
+      max_points: 2
+      evaluator: threshold
+      rules:
+        - when: "value == true"
+          score: 2
+        - default: 0
+
+  # ==========================================================================
+  # INCIDENT & REPUTATION  (pillar: incident_reputation)
+  # ==========================================================================
+
+  - id: mcp.30
+    name: "Org or personal account"
+    description: "Whether the repository owner is a GitHub Organization (higher trust) or a personal User account."
+    severity: medium
+    pillar: incident_reputation
+    enabled: true
+    ai_required: false
+    value:
+      from: gh_repo
+      path: owner.type
+      confidence_tier: 1
+    scoring:
+      max_points: 3
+      evaluator: threshold
+      rules:
+        - when: "value == 'Organization'"
+          score: 3
+        - when: "value == 'User'"
+          score: 1
+        - default: 0
+
+  - id: mcp.31
+    name: "Contributor diversity"
+    description: "Number of distinct contributors to the repository."
+    severity: medium
+    pillar: incident_reputation
+    enabled: true
+    ai_required: false
+    value:
+      from: gh_contributors
+      path: _raw
+      transform: length
+      confidence_tier: 1
+    scoring:
+      max_points: 3
+      evaluator: threshold
+      rules:
+        - when: "value >= 5"
+          score: 3
+        - when: "value >= 2"
+          score: 2
+        - when: "value <= 1"
+          score: 0
+        - default: 0
+
+  - id: mcp.32
+    name: "Stars count"
+    description: "GitHub stargazer count as a community-trust signal."
+    severity: low
+    pillar: incident_reputation
+    enabled: true
+    ai_required: false
+    value:
+      from: gh_repo
+      path: stargazers_count
+      confidence_tier: 1
+    scoring:
+      max_points: 2
+      evaluator: threshold
+      rules:
+        - when: "value > 100"
+          score: 2
+        - when: "value >= 10"
+          score: 1
+        - default: 0
+
+  - id: mcp.33
+    name: "Maintained (recent commits)"
+    description: "OpenSSF Scorecard Maintained check — whether the project shows signs of active maintenance."
+    severity: high
+    pillar: incident_reputation
+    enabled: true
+    ai_required: false
+    value:
+      from: deps_project
+      path: scorecard
+      transform: scorecard_check
+      transform_args: { name: "Maintained" }
+      confidence_tier: 1
+    scoring:
+      max_points: 3
+      evaluator: threshold
+      rules:
+        - when: "value >= 7"
+          score: 3
+        - when: "value >= 4"
+          score: 1
+        - default: 0
+
+  - id: mcp.34
+    name: "Last commit recency"
+    description: "Days since the most recent push to the repository."
+    severity: medium
+    pillar: incident_reputation
+    enabled: true
+    ai_required: false
+    value:
+      from: gh_repo
+      path: pushed_at
+      transform: days_since
+      confidence_tier: 1
+    scoring:
+      max_points: 2
+      evaluator: threshold
+      rules:
+        - when: "value < 30"
+          score: 2
+        - when: "value <= 180"
+          score: 1
+        - default: 0
+
+  - id: mcp.35
+    name: "Community health percentage"
+    description: "GitHub community health percentage — composite of README, license, contributing guidelines, etc."
+    severity: low
+    pillar: incident_reputation
+    enabled: true
+    ai_required: false
+    value:
+      from: gh_community
+      path: health_percentage
+      confidence_tier: 1
+    scoring:
+      max_points: 2
+      evaluator: threshold
+      rules:
+        - when: "value > 80"
+          score: 2
+        - when: "value >= 40"
+          score: 1
+        - default: 0
+
+  # ── Consumer-friendly quick checks ─────────────────────────────
+
+  - id: mcp.36
+    name: "Repository is not a fork"
+    description: "Forked repos can inject malicious code into a copy of a trusted project. Original repos are more trustworthy."
+    severity: medium
+    pillar: supply_chain
+    enabled: true
+    ai_required: false
+    value:
+      from: gh_repo
+      path: fork
+      confidence_tier: 1
+    scoring:
+      max_points: 2
+      evaluator: threshold
+      rules:
+        - when: "value == false"
+          score: 2
+          label: "Original repository"
+        - when: "value == true"
+          score: 0
+          label: "Forked repository"
+        - default: 0
+
+  - id: mcp.37
+    name: "README exists"
+    description: "No README = you can't even tell what this MCP does before installing it."
+    severity: medium
+    pillar: governance
+    enabled: true
+    ai_required: false
+    value:
+      from: gh_community
+      path: files.readme
+      transform: is_not_null
+      confidence_tier: 1
+    scoring:
+      max_points: 2
+      evaluator: threshold
+      rules:
+        - when: "value == true"
+          score: 2
+        - default: 0
+
+  - id: mcp.38
+    name: "Has description"
+    description: "A repo without a description is a red flag — the maintainer didn't bother explaining what it does."
+    severity: low
+    pillar: governance
+    enabled: true
+    ai_required: false
+    value:
+      from: gh_repo
+      path: description
+      transform: is_not_null
+      confidence_tier: 1
+    scoring:
+      max_points: 1
+      evaluator: threshold
+      rules:
+        - when: "value == true"
+          score: 1
+        - default: 0
+
+  - id: mcp.39
+    name: "Has release notes / changelog"
+    description: "Release notes show the maintainer communicates changes. Silent updates are sketchy."
+    severity: medium
+    pillar: governance
+    enabled: true
+    ai_required: false
+    value:
+      from: gh_releases
+      path: _raw
+      transform: length
+      confidence_tier: 1
+    scoring:
+      max_points: 2
+      evaluator: threshold
+      rules:
+        - when: "value >= 3"
+          score: 2
+          label: "Multiple releases with notes"
+        - when: "value >= 1"
+          score: 1
+          label: "At least one release"
+        - default: 0
+
+  - id: mcp.40
+    name: "Package age (not brand new)"
+    description: "Brand new packages are riskier — no track record, no community vetting. Published > 30 days ago is safer."
+    severity: medium
+    pillar: incident_reputation
+    enabled: true
+    ai_required: false
+    value:
+      from: npm
+      path: time.created
+      transform: days_since
+      confidence_tier: 1
+    scoring:
+      max_points: 2
+      evaluator: threshold
+      rules:
+        - when: "value > 180"
+          score: 2
+          label: "Established package (6+ months)"
+        - when: "value > 30"
+          score: 1
+          label: "Some track record (30+ days)"
+        - default: 0
+
+  - id: mcp.41
+    name: "Has wiki or documentation"
+    description: "Projects with wikis or GitHub Pages show investment in documentation beyond a README."
+    severity: low
+    pillar: governance
+    enabled: true
+    ai_required: false
+    value:
+      from: gh_repo
+      path: has_wiki
+      confidence_tier: 1
+    scoring:
+      max_points: 1
+      evaluator: threshold
+      rules:
+        - when: "value == true"
+          score: 1
+        - default: 0
+
+  - id: mcp.42
+    name: "Weekly download count"
+    description: "High downloads = real adoption and community vetting. Low downloads = nobody uses this."
+    severity: medium
+    pillar: incident_reputation
+    enabled: true
+    ai_required: false
+    value:
+      from: npm_downloads
+      path: downloads
+      confidence_tier: 1
+    scoring:
+      max_points: 3
+      evaluator: threshold
+      rules:
+        - when: "value > 10000"
+          score: 3
+          label: "High adoption (10K+ weekly)"
+        - when: "value > 1000"
+          score: 2
+          label: "Moderate adoption (1K+ weekly)"
+        - when: "value > 100"
+          score: 1
+          label: "Some adoption (100+ weekly)"
+        - default: 0
+
+  - id: mcp.43
+    name: "Repository not archived"
+    description: "Archived repos will never receive security patches."
+    severity: high
+    pillar: incident_reputation
+    enabled: true
+    ai_required: false
+    value:
+      from: gh_repo
+      path: archived
+      confidence_tier: 1
+    scoring:
+      max_points: 3
+      evaluator: threshold
+      rules:
+        - when: "value == false"
+          score: 3
+        - when: "value == true"
+          score: 0
+          label: "Repository is archived — no patches coming"
+        - default: 0
+    auto_fail:
+      when: "value == true"
+      reason: "Repository is archived — no security patches will be released"
+
+  - id: mcp.44
+    name: "Open issues responsiveness"
+    description: "High open issue count with no activity signals an abandoned or overwhelmed project."
+    severity: medium
+    pillar: incident_reputation
+    enabled: true
+    ai_required: false
+    value:
+      from: gh_repo
+      path: open_issues_count
+      confidence_tier: 1
+    scoring:
+      max_points: 2
+      evaluator: threshold
+      rules:
+        - when: "value < 20"
+          score: 2
+          label: "Manageable issue count"
+        - when: "value < 100"
+          score: 1
+          label: "Moderate backlog"
+        - default: 0
+
+  - id: mcp.45
+    name: "Has CONTRIBUTING.md"
+    description: "Contributing guidelines show the project welcomes and manages external contributions."
+    severity: low
+    pillar: governance
+    enabled: true
+    ai_required: false
+    value:
+      from: gh_community
+      path: files.contributing
+      transform: is_not_null
+      confidence_tier: 1
+    scoring:
+      max_points: 1
+      evaluator: threshold
+      rules:
+        - when: "value == true"
+          score: 1
+        - default: 0
+
+  - id: mcp.46
+    name: "Has CODE_OF_CONDUCT"
+    description: "Code of conduct shows community governance and accountability."
+    severity: low
+    pillar: governance
+    enabled: true
+    ai_required: false
+    value:
+      from: gh_community
+      path: files.code_of_conduct
+      transform: is_not_null
+      confidence_tier: 1
+    scoring:
+      max_points: 1
+      evaluator: threshold
+      rules:
+        - when: "value == true"
+          score: 1
+        - default: 0
+
+  # ── Checks from Prompt Security analysis ───────────────────────
+
+  - id: mcp.47
+    name: "Tool count (attack surface)"
+    description: "MCP exposing 2 tools = manageable. 50+ tools = massive attack surface. Prompt Security lists Available Tools."
+    severity: medium
+    pillar: behavior_abuse
+    enabled: true
+    ai_required: false
+    value:
+      from: registry
+      path: tools
+      transform: count_tools
+      confidence_tier: 1
+    scoring:
+      max_points: 2
+      evaluator: threshold
+      rules:
+        - when: "value <= 5"
+          score: 2
+          label: "Minimal tool surface"
+        - when: "value <= 15"
+          score: 1
+          label: "Moderate tool surface"
+        - default: 0

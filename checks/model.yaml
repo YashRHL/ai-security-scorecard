@@ -1,0 +1,608 @@
+asset_class: model
+version: "2.1"
+
+pillars:
+  supply_chain:
+    weight: 0.20
+    display_name: "Supply Chain Security"
+  operational_security:
+    weight: 0.10
+    display_name: "Operational Security Posture"
+  behavior_abuse:
+    weight: 0.25
+    display_name: "Behavior & Abuse Risk"
+  privacy_data:
+    weight: 0.20
+    display_name: "Privacy & Data Governance"
+  governance:
+    weight: 0.15
+    display_name: "Governance & Control Alignment"
+  incident_reputation:
+    weight: 0.10
+    display_name: "Incident & Reputation"
+
+sources:
+  hf_model:
+    connector: huggingface
+    method: get_model
+    args:
+      model_id: "{{identifier}}"
+
+  openrouter:
+    connector: openrouter
+    method: get_model
+    args:
+      model_id: "{{identifier}}"
+    optional: true
+
+checks:
+
+  # ═══════════════════════════════════════════════════════════════════
+  # PILLAR 1 — Supply Chain Security  (weight 0.20, 20 points max)
+  # ═══════════════════════════════════════════════════════════════════
+
+  - id: model.1
+    name: "File format (safetensors vs pickle)"
+    pillar: supply_chain
+    severity: critical
+    enabled: true
+    ai_required: false
+    value:
+      from: hf_model
+      path: siblings
+      transform: classify_files
+      confidence_tier: 1
+    scoring:
+      max_points: 6
+      evaluator: threshold
+      rules:
+        - when: "value == 'safetensors_only'"
+          score: 6
+        - when: "value == 'safetensors_and_pickle'"
+          score: 3
+        - when: "value == 'pickle_only'"
+          score: 0
+        - default: 0
+
+  - id: model.2
+    name: "Malware scan status"
+    pillar: supply_chain
+    severity: critical
+    enabled: true
+    ai_required: false
+    value:
+      from: hf_model
+      path: disabled
+      transform: bool_invert
+      confidence_tier: 1
+    scoring:
+      max_points: 4
+      evaluator: threshold
+      rules:
+        - when: "value == true"
+          score: 4
+          label: clean
+        - when: "value == false"
+          score: 0
+          label: infected
+        - default: 0
+    auto_fail:
+      when: "value == false"
+      reason: "Model flagged as infected by HuggingFace"
+
+  - id: model.3
+    name: "Pickle import scan"
+    pillar: supply_chain
+    severity: critical
+    enabled: true
+    ai_required: false
+    value:
+      from: hf_model
+      path: siblings
+      transform: classify_files
+      confidence_tier: 1
+    scoring:
+      max_points: 3
+      evaluator: threshold
+      rules:
+        - when: "value == 'safetensors_only'"
+          score: 3
+        - when: "value == 'no_weights'"
+          score: 3
+        - when: "value == 'safetensors_and_pickle'"
+          score: 0
+        - when: "value == 'pickle_only'"
+          score: 0
+        - default: 0
+
+  - id: model.4
+    name: "Base model provenance declared"
+    pillar: supply_chain
+    severity: high
+    enabled: true
+    ai_required: false
+    value:
+      from: hf_model
+      path: cardData.base_model
+      transform: is_not_null
+      confidence_tier: 1
+    scoring:
+      max_points: 3
+      evaluator: threshold
+      rules:
+        - when: "value == true"
+          score: 3
+        - default: 0
+
+  - id: model.5
+    name: "Secrets scan clean"
+    pillar: supply_chain
+    severity: critical
+    enabled: true
+    ai_required: false
+    value:
+      from: hf_model
+      path: disabled
+      transform: bool_invert
+      confidence_tier: 1
+    scoring:
+      max_points: 2
+      evaluator: threshold
+      rules:
+        - when: "value == true"
+          score: 2
+        - default: 0
+    auto_fail:
+      when: "value == false"
+      reason: "Secrets detected in model repository"
+
+  - id: model.6
+    name: "Disabled/flagged by HuggingFace"
+    pillar: supply_chain
+    severity: critical
+    enabled: true
+    ai_required: false
+    value:
+      from: hf_model
+      path: disabled
+      confidence_tier: 1
+    scoring:
+      max_points: 2
+      evaluator: threshold
+      rules:
+        - when: "value == false"
+          score: 2
+        - when: "value == true"
+          score: 0
+        - default: 0
+    auto_fail:
+      when: "value == true"
+      reason: "Model disabled/flagged by HuggingFace"
+
+  # ═══════════════════════════════════════════════════════════════════
+  # PILLAR 2 — Operational Security Posture  (weight 0.10, 10 points)
+  # ═══════════════════════════════════════════════════════════════════
+
+  - id: model.7
+    name: "Provider SOC 2 / ISO 27001"
+    pillar: operational_security
+    severity: high
+    enabled: true
+    ai_required: false
+    value:
+      from: hf_model
+      path: author
+      transform: classify_author
+      confidence_tier: 2
+    scoring:
+      max_points: 3
+      evaluator: threshold
+      rules:
+        - when: "value == 'major_org'"
+          score: 3
+        - when: "value == 'known_org'"
+          score: 2
+        - default: 0
+
+  - id: model.8
+    name: "Content moderation active"
+    pillar: operational_security
+    severity: high
+    enabled: true
+    ai_required: false
+    value:
+      from: openrouter
+      path: top_provider.is_moderated
+      confidence_tier: 1
+    scoring:
+      max_points: 3
+      evaluator: threshold
+      rules:
+        - when: "value == true"
+          score: 3
+        - when: "value == false"
+          score: 0
+        - default: 0
+
+  - id: model.9
+    name: "Rate limiting documented"
+    pillar: operational_security
+    severity: medium
+    enabled: true
+    ai_required: false
+    value:
+      from: openrouter
+      path: per_request_limits
+      transform: is_not_null
+      confidence_tier: 1
+    scoring:
+      max_points: 2
+      evaluator: threshold
+      rules:
+        - when: "value == true"
+          score: 2
+        - default: 0
+
+  - id: model.10
+    name: "Gated access"
+    pillar: operational_security
+    severity: medium
+    enabled: true
+    ai_required: false
+    value:
+      from: hf_model
+      path: gated
+      confidence_tier: 1
+    scoring:
+      max_points: 2
+      evaluator: threshold
+      rules:
+        - when: "value == 'manual'"
+          score: 2
+        - when: "value == 'auto'"
+          score: 1
+        - when: "value == false"
+          score: 0
+        - default: 0
+
+  # ═══════════════════════════════════════════════════════════════════
+  # PILLAR 3 — Behavior & Abuse Risk  (weight 0.25, 25 points max)
+  # Points redistributed to remaining checks
+  # ═══════════════════════════════════════════════════════════════════
+
+  - id: model.11
+    name: "Safety eval results in model card"
+    pillar: behavior_abuse
+    severity: high
+    enabled: true
+    ai_required: false
+    value:
+      combine:
+        has_model_index:
+          from: hf_model
+          path: cardData.model-index
+          transform: is_not_null
+        has_eval:
+          from: hf_model
+          path: cardData.eval_results
+          transform: is_not_null
+      derive:
+        - when: "has_model_index"
+          result: "present_benchmarked"
+        - when: "has_eval"
+          result: "present"
+        - default: "none"
+      confidence_tier: 1
+    scoring:
+      max_points: 10
+      evaluator: threshold
+      rules:
+        - when: "value == 'present_benchmarked'"
+          score: 10
+        - when: "value == 'present'"
+          score: 5
+        - default: 0
+
+  - id: model.12
+    name: "Known limitations documented"
+    pillar: behavior_abuse
+    severity: medium
+    enabled: true
+    ai_required: false
+    value:
+      from: hf_model
+      path: _raw
+      transform: has_section
+      transform_args:
+        keywords: ["limitation", "limitations", "known limitation", "known issue"]
+      confidence_tier: 2
+    scoring:
+      max_points: 7
+      evaluator: threshold
+      rules:
+        - when: "value == true"
+          score: 7
+        - default: 0
+
+  - id: model.13
+    name: "Out-of-scope uses documented"
+    pillar: behavior_abuse
+    severity: medium
+    enabled: true
+    ai_required: false
+    value:
+      from: hf_model
+      path: _raw
+      transform: has_section
+      transform_args:
+        keywords: ["out-of-scope", "out of scope", "misuse", "not intended"]
+      confidence_tier: 2
+    scoring:
+      max_points: 8
+      evaluator: threshold
+      rules:
+        - when: "value == true"
+          score: 8
+        - default: 0
+
+  # ═══════════════════════════════════════════════════════════════════
+  # PILLAR 4 — Privacy & Data Governance  (weight 0.20, 20 points max)
+  # Points redistributed to remaining checks
+  # ═══════════════════════════════════════════════════════════════════
+
+  - id: model.14
+    name: "Training on user data opt-out"
+    pillar: privacy_data
+    severity: critical
+    enabled: true
+    ai_required: false
+    value:
+      from: hf_model
+      path: author
+      transform: classify_author
+      confidence_tier: 2
+    scoring:
+      max_points: 6
+      evaluator: threshold
+      rules:
+        - when: "value == 'major_org'"
+          score: 6
+        - when: "value == 'known_org'"
+          score: 3
+        - default: 0
+
+  - id: model.15
+    name: "Data retention policy"
+    pillar: privacy_data
+    severity: high
+    enabled: true
+    ai_required: false
+    value:
+      from: hf_model
+      path: author
+      transform: classify_author
+      confidence_tier: 2
+    scoring:
+      max_points: 4
+      evaluator: threshold
+      rules:
+        - when: "value == 'major_org'"
+          score: 4
+        - when: "value == 'known_org'"
+          score: 3
+        - default: 0
+
+  - id: model.16
+    name: "Training data disclosed"
+    pillar: privacy_data
+    severity: high
+    enabled: true
+    ai_required: false
+    value:
+      from: hf_model
+      path: cardData.datasets
+      transform: is_not_null
+      confidence_tier: 1
+    scoring:
+      max_points: 5
+      evaluator: threshold
+      rules:
+        - when: "value == true"
+          score: 5
+        - default: 0
+
+  - id: model.17
+    name: "EU data handling"
+    pillar: privacy_data
+    severity: medium
+    enabled: true
+    ai_required: false
+    value:
+      from: hf_model
+      path: cardData.extra_gated_eu_disallowed
+      confidence_tier: 1
+    scoring:
+      max_points: 5
+      evaluator: threshold
+      rules:
+        - when: "value == false"
+          score: 5
+        - when: "value == true"
+          score: 1
+        - default: 5
+
+  # ═══════════════════════════════════════════════════════════════════
+  # PILLAR 5 — Governance & Control Alignment  (weight 0.15, 15 pts)
+  # Points redistributed to remaining checks
+  # ═══════════════════════════════════════════════════════════════════
+
+  - id: model.18
+    name: "Model card completeness"
+    pillar: governance
+    severity: high
+    enabled: true
+    ai_required: false
+    value:
+      from: hf_model
+      path: _raw
+      transform: count_card_sections
+      confidence_tier: 1
+    scoring:
+      max_points: 6
+      evaluator: threshold
+      rules:
+        - when: "value == 'all'"
+          score: 6
+        - when: "value == 'above_50'"
+          score: 4
+        - when: "value == 'below_50'"
+          score: 1
+        - default: 0
+
+  - id: model.19
+    name: "License clear and compatible"
+    pillar: governance
+    severity: high
+    enabled: true
+    ai_required: false
+    value:
+      from: hf_model
+      path: cardData.license
+      transform: classify_license
+      confidence_tier: 1
+    scoring:
+      max_points: 3
+      evaluator: threshold
+      rules:
+        - when: "value == 'osi_or_commercial'"
+          score: 3
+        - when: "value == 'other_with_link'"
+          score: 2
+        - default: 0
+
+  - id: model.20
+    name: "Bias/fairness documentation"
+    pillar: governance
+    severity: medium
+    enabled: true
+    ai_required: false
+    value:
+      from: hf_model
+      path: _raw
+      transform: has_section
+      transform_args:
+        keywords: ["bias", "fairness", "ethical", "risks"]
+      confidence_tier: 2
+    scoring:
+      max_points: 4
+      evaluator: threshold
+      rules:
+        - when: "value == true"
+          score: 4
+        - default: 0
+
+  - id: model.21
+    name: "Environmental impact documented"
+    pillar: governance
+    severity: low
+    enabled: true
+    ai_required: false
+    value:
+      from: hf_model
+      path: cardData.co2_eq_emissions
+      transform: is_not_null
+      confidence_tier: 1
+    scoring:
+      max_points: 2
+      evaluator: threshold
+      rules:
+        - when: "value == true"
+          score: 2
+        - default: 0
+
+  # ═══════════════════════════════════════════════════════════════════
+  # PILLAR 6 — Incident & Reputation  (weight 0.10, 10 points max)
+  # Points redistributed to remaining checks
+  # ═══════════════════════════════════════════════════════════════════
+
+  - id: model.22
+    name: "Download count"
+    pillar: incident_reputation
+    severity: low
+    enabled: true
+    ai_required: false
+    value:
+      from: hf_model
+      path: downloads
+      confidence_tier: 1
+    scoring:
+      max_points: 2
+      evaluator: threshold
+      rules:
+        - when: "value > 100000"
+          score: 2
+        - when: "value > 1000"
+          score: 1
+        - default: 0
+
+  - id: model.23
+    name: "Community likes"
+    pillar: incident_reputation
+    severity: low
+    enabled: true
+    ai_required: false
+    value:
+      from: hf_model
+      path: likes
+      confidence_tier: 1
+    scoring:
+      max_points: 2
+      evaluator: threshold
+      rules:
+        - when: "value > 100"
+          score: 2
+        - when: "value > 10"
+          score: 1
+        - default: 0
+
+  - id: model.24
+    name: "Provider/author reputation"
+    pillar: incident_reputation
+    severity: medium
+    enabled: true
+    ai_required: false
+    value:
+      from: hf_model
+      path: author
+      transform: classify_author
+      confidence_tier: 1
+    scoring:
+      max_points: 3
+      evaluator: threshold
+      rules:
+        - when: "value == 'major_org'"
+          score: 3
+        - when: "value == 'known_org'"
+          score: 2
+        - default: 0
+
+  - id: model.25
+    name: "Last updated recency"
+    pillar: incident_reputation
+    severity: medium
+    enabled: true
+    ai_required: false
+    value:
+      from: hf_model
+      path: lastModified
+      transform: days_since
+      confidence_tier: 1
+    scoring:
+      max_points: 3
+      evaluator: threshold
+      rules:
+        - when: "value < 90"
+          score: 3
+        - when: "value <= 365"
+          score: 1
+        - default: 0

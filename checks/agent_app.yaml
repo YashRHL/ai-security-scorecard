@@ -1,0 +1,1172 @@
+asset_class: agent_app
+version: "2.0"
+
+pillars:
+  supply_chain: { weight: 0.20, display_name: "Supply Chain Security" }
+  operational_security: { weight: 0.15, display_name: "Operational Security Posture" }
+  behavior_abuse: { weight: 0.25, display_name: "Behavior & Abuse Risk" }
+  privacy_data: { weight: 0.15, display_name: "Privacy & Data Governance" }
+  governance: { weight: 0.10, display_name: "Governance & Control Alignment" }
+  incident_reputation: { weight: 0.15, display_name: "Incident & Reputation" }
+
+# ---------------------------------------------------------------------------
+# Sources — form a DAG; each node produces a dict available to downstream
+# ---------------------------------------------------------------------------
+sources:
+  context:
+    derive:
+      _parsed: "{{identifier}}"
+    transform: parse_github_url
+    optional: true
+
+  gh_repo:
+    connector: github
+    method: get_repo
+    args: { owner: "{{context.owner}}", repo: "{{context.repo}}" }
+    depends_on: [context]
+    optional: true
+
+  gh_community:
+    connector: github
+    method: get_community_profile
+    args: { owner: "{{context.owner}}", repo: "{{context.repo}}" }
+    depends_on: [context]
+    optional: true
+
+  gh_contributors:
+    connector: github
+    method: get_contributors
+    args: { owner: "{{context.owner}}", repo: "{{context.repo}}" }
+    depends_on: [context]
+    optional: true
+
+  gh_releases:
+    connector: github
+    method: get_releases
+    args: { owner: "{{context.owner}}", repo: "{{context.repo}}" }
+    depends_on: [context]
+    optional: true
+
+  deps_project:
+    connector: deps_dev
+    method: get_project
+    args: { github_url: "https://github.com/{{context.owner}}/{{context.repo}}" }
+    depends_on: [context]
+    optional: true
+
+  gh_dep_files:
+    connector: github_code
+    method: get_dependency_files
+    args: { owner: "{{context.owner}}", repo: "{{context.repo}}" }
+    depends_on: [context]
+    optional: true
+
+  gh_workflows:
+    connector: github_code
+    method: get_workflow_files
+    args: { owner: "{{context.owner}}", repo: "{{context.repo}}" }
+    depends_on: [context]
+    optional: true
+
+  gh_sbom:
+    connector: github_code
+    method: check_sbom
+    args: { owner: "{{context.owner}}", repo: "{{context.repo}}" }
+    depends_on: [context]
+    optional: true
+
+  gh_gitignore:
+    connector: github_code
+    method: get_file_content
+    args: { owner: "{{context.owner}}", repo: "{{context.repo}}", path: ".gitignore" }
+    depends_on: [context]
+    optional: true
+
+  gh_env_exists:
+    connector: github_code
+    method: check_file_exists
+    args: { owner: "{{context.owner}}", repo: "{{context.repo}}", path: ".env" }
+    depends_on: [context]
+    optional: true
+
+  gh_readme:
+    connector: github_code
+    method: get_file_content
+    args: { owner: "{{context.owner}}", repo: "{{context.repo}}", path: "README.md" }
+    depends_on: [context]
+    optional: true
+
+  eco_context:
+    derive:
+      _raw: "{{gh_dep_files}}"
+    transform: detect_ecosystem
+    transform_args: { owner: "{{context.owner}}", repo: "{{context.repo}}" }
+    depends_on: [gh_dep_files, context]
+    optional: true
+
+  osv:
+    connector: osv
+    method: query
+    args: { name: "{{eco_context.package}}", ecosystem: "{{eco_context.system}}" }
+    depends_on: [eco_context]
+    optional: true
+
+  cisa_kev:
+    connector: cisa_kev
+    method: check_multiple
+    args: { cve_ids: "{{osv.vulns}}" }
+    depends_on: [osv]
+    optional: true
+
+  deps_version:
+    connector: deps_dev
+    method: get_version
+    args: { system: "{{eco_context.system}}", package: "{{eco_context.package}}", version: "" }
+    depends_on: [eco_context]
+    optional: true
+
+  deps_dependencies:
+    connector: deps_dev
+    method: get_dependencies
+    args: { system: "{{eco_context.system}}", package: "{{eco_context.package}}", version: "" }
+    depends_on: [eco_context]
+    optional: true
+
+  # Code searches for behavior checks
+  cs_hitl:
+    connector: github_code
+    method: search_code
+    args: { owner: "{{context.owner}}", repo: "{{context.repo}}", query: "human_input_mode OR interrupt_before OR interrupt_after OR HumanApproval OR ask_human" }
+    depends_on: [context]
+    optional: true
+
+  cs_guardrails:
+    connector: github_code
+    method: search_code
+    args: { owner: "{{context.owner}}", repo: "{{context.repo}}", query: "nemoguardrails OR guardrails-ai OR llm-guard OR rebuff OR lakera OR input_guardrail OR output_guardrail" }
+    depends_on: [context]
+    optional: true
+
+  cs_loop_control:
+    connector: github_code
+    method: search_code
+    args: { owner: "{{context.owner}}", repo: "{{context.repo}}", query: "max_iterations OR max_turns OR recursion_limit OR max_consecutive_auto_reply" }
+    depends_on: [context]
+    optional: true
+
+  cs_sandbox:
+    connector: github_code
+    method: search_code
+    args: { owner: "{{context.owner}}", repo: "{{context.repo}}", query: "e2b OR modal OR gvisor OR RestrictedPython" }
+    depends_on: [context]
+    optional: true
+
+  cs_dangerous_exec:
+    connector: github_code
+    method: search_code
+    args: { owner: "{{context.owner}}", repo: "{{context.repo}}", query: "eval( OR exec( OR os.system( OR subprocess" }
+    depends_on: [context]
+    optional: true
+
+  cs_tool_scoping:
+    connector: github_code
+    method: search_code
+    args: { owner: "{{context.owner}}", repo: "{{context.repo}}", query: "args_schema OR with_structured_output" }
+    depends_on: [context]
+    optional: true
+
+  cs_output_validation:
+    connector: github_code
+    method: search_code
+    args: { owner: "{{context.owner}}", repo: "{{context.repo}}", query: "output_guardrail OR output_parser OR with_structured_output" }
+    depends_on: [context]
+    optional: true
+
+  cs_secrets:
+    connector: github_code
+    method: search_code
+    args: { owner: "{{context.owner}}", repo: "{{context.repo}}", query: "API_KEY= OR SECRET= OR password= OR sk-" }
+    depends_on: [context]
+    optional: true
+
+  cs_observability:
+    connector: github_code
+    method: search_code
+    args: { owner: "{{context.owner}}", repo: "{{context.repo}}", query: "langfuse OR langsmith OR opentelemetry OR phoenix" }
+    depends_on: [context]
+    optional: true
+
+  cs_env_vars:
+    connector: github_code
+    method: search_code
+    args: { owner: "{{context.owner}}", repo: "{{context.repo}}", query: "os.getenv OR os.environ OR dotenv OR load_dotenv" }
+    depends_on: [context]
+    optional: true
+
+# ---------------------------------------------------------------------------
+# Checks — 35 total, ordered by ID
+# ---------------------------------------------------------------------------
+checks:
+
+  # ==========================================================================
+  # SUPPLY CHAIN SECURITY  (pillar: supply_chain)
+  # ==========================================================================
+
+  - id: agent.1
+    name: "CVEs in direct dependencies"
+    description: "Count of known CVEs reported against this project's direct dependencies via OSV."
+    severity: critical
+    pillar: supply_chain
+    enabled: true
+    ai_required: false
+    value:
+      from: osv
+      path: vulns
+      transform: length
+      confidence_tier: 1
+    scoring:
+      max_points: 6
+      evaluator: threshold
+      rules:
+        - when: "value == 0"
+          score: 6
+        - when: "value <= 3"
+          score: 3
+        - default: 0
+
+  - id: agent.2
+    name: "CVEs in transitive dependencies"
+    description: "Number of transitive dependency nodes carrying known CVEs."
+    severity: high
+    pillar: supply_chain
+    enabled: true
+    ai_required: false
+    value:
+      from: deps_dependencies
+      path: nodes
+      transform: length
+      confidence_tier: 1
+    scoring:
+      max_points: 4
+      evaluator: threshold
+      rules:
+        - when: "value == 0"
+          score: 4
+        - when: "value <= 5"
+          score: 2
+        - default: 0
+
+  - id: agent.3
+    name: "CISA KEV overlap"
+    description: "Whether any CVE for this project's dependencies appears on the CISA Known Exploited Vulnerabilities catalogue."
+    severity: critical
+    pillar: supply_chain
+    enabled: true
+    ai_required: false
+    value:
+      from: cisa_kev
+      path: _raw
+      transform: any_values_true
+      confidence_tier: 1
+    scoring:
+      max_points: 3
+      evaluator: threshold
+      rules:
+        - when: "value == false"
+          score: 3
+        - when: "value == true"
+          score: 0
+        - default: 3
+
+  - id: agent.4
+    name: "Package signed"
+    description: "Whether the published package has verifiable SLSA provenance or is cryptographically signed."
+    severity: medium
+    pillar: supply_chain
+    enabled: true
+    ai_required: false
+    value:
+      from: deps_version
+      path: slsaProvenances
+      transform: any_verified
+      confidence_tier: 1
+    scoring:
+      max_points: 2
+      evaluator: threshold
+      rules:
+        - when: "value == true"
+          score: 2
+        - when: "value == false"
+          score: 0
+        - default: 0
+
+  - id: agent.5
+    name: "SBOM available"
+    description: "Whether a Software Bill of Materials is published or generated for the repository."
+    severity: medium
+    pillar: supply_chain
+    enabled: true
+    ai_required: false
+    value:
+      from: gh_sbom
+      path: _raw
+      transform: to_bool
+      confidence_tier: 1
+    scoring:
+      max_points: 2
+      evaluator: threshold
+      rules:
+        - when: "value == true"
+          score: 2
+        - when: "value == false"
+          score: 0
+        - default: 0
+
+  - id: agent.6
+    name: "Dependency freshness"
+    description: "Whether dependencies are on their latest versions. Uses isDefault from deps.dev as a proxy for 'current'."
+    severity: medium
+    pillar: supply_chain
+    enabled: true
+    ai_required: false
+    value:
+      from: deps_version
+      path: isDefault
+      confidence_tier: 1
+    scoring:
+      max_points: 3
+      evaluator: threshold
+      rules:
+        - when: "value == true"
+          score: 3
+        - when: "value == false"
+          score: 1
+        - default: 3
+
+  # ==========================================================================
+  # OPERATIONAL SECURITY POSTURE  (pillar: operational_security)
+  # ==========================================================================
+
+  - id: agent.7
+    name: "OpenSSF Scorecard aggregate"
+    description: "Overall OpenSSF Scorecard score for the repository (0-10 scale)."
+    severity: medium
+    pillar: operational_security
+    enabled: true
+    ai_required: false
+    value:
+      from: deps_project
+      path: scorecard.overallScore
+      confidence_tier: 1
+    scoring:
+      max_points: 4
+      evaluator: proportional
+      rules:
+        - formula: "(value / 10) * max_points"
+
+  - id: agent.8
+    name: "Code review practiced"
+    description: "Whether the project enforces code review on pull requests (OpenSSF Code-Review check)."
+    severity: high
+    pillar: operational_security
+    enabled: true
+    ai_required: false
+    value:
+      from: deps_project
+      path: scorecard.checks
+      transform: scorecard_check
+      transform_args: { check: "Code-Review" }
+      confidence_tier: 1
+    scoring:
+      max_points: 3
+      evaluator: threshold
+      rules:
+        - when: "value >= 7"
+          score: 3
+        - when: "value >= 4"
+          score: 2
+        - default: 0
+
+  - id: agent.9
+    name: "CI/CD with tests"
+    description: "Whether the repository has GitHub Actions workflow files configured."
+    severity: medium
+    pillar: operational_security
+    enabled: true
+    ai_required: false
+    value:
+      from: gh_workflows
+      path: _raw
+      transform: length
+      confidence_tier: 2
+    scoring:
+      max_points: 2
+      evaluator: threshold
+      rules:
+        - when: "value > 0"
+          score: 2
+        - default: 0
+
+  - id: agent.10
+    name: "SAST in pipeline"
+    description: "Whether Static Application Security Testing tools are integrated (OpenSSF SAST check)."
+    severity: medium
+    pillar: operational_security
+    enabled: true
+    ai_required: false
+    value:
+      from: deps_project
+      path: scorecard.checks
+      transform: scorecard_check
+      transform_args: { check: "SAST" }
+      confidence_tier: 1
+    scoring:
+      max_points: 2
+      evaluator: threshold
+      rules:
+        - when: "value >= 7"
+          score: 2
+        - default: 0
+
+  - id: agent.11
+    name: "Branch protection"
+    description: "Whether the default branch has protection rules enabled (OpenSSF Branch-Protection check)."
+    severity: high
+    pillar: operational_security
+    enabled: true
+    ai_required: false
+    value:
+      from: deps_project
+      path: scorecard.checks
+      transform: scorecard_check
+      transform_args: { check: "Branch-Protection" }
+      confidence_tier: 1
+    scoring:
+      max_points: 2
+      evaluator: threshold
+      rules:
+        - when: "value >= 7"
+          score: 2
+        - default: 0
+
+  - id: agent.12
+    name: "Dangerous workflows"
+    description: "Whether CI/CD workflows avoid dangerous patterns like pull_request_target with code checkout (OpenSSF Dangerous-Workflow check)."
+    severity: high
+    pillar: operational_security
+    enabled: true
+    ai_required: false
+    value:
+      from: deps_project
+      path: scorecard.checks
+      transform: scorecard_check
+      transform_args: { check: "Dangerous-Workflow" }
+      confidence_tier: 1
+    scoring:
+      max_points: 2
+      evaluator: threshold
+      rules:
+        - when: "value == 10"
+          score: 2
+        - default: 0
+
+  # ==========================================================================
+  # BEHAVIOR & ABUSE RISK  (pillar: behavior_abuse)
+  # ==========================================================================
+
+  - id: agent.13
+    name: "Human-in-the-loop implemented"
+    description: "Whether the agent implements human approval gates or interrupt mechanisms before critical actions."
+    severity: critical
+    pillar: behavior_abuse
+    enabled: true
+    ai_required: false
+    value:
+      from: cs_hitl
+      path: total_count
+      transform: gt_zero
+      confidence_tier: 2
+    scoring:
+      max_points: 5
+      evaluator: threshold
+      rules:
+        - when: "value == true"
+          score: 5
+        - when: "value == false"
+          score: 0
+        - default: 0
+      auto_fail:
+        when: "value == false"
+        reason: "No human-in-the-loop mechanism detected — agent may execute critical actions autonomously"
+
+  - id: agent.14
+    name: "Guardrails framework present"
+    description: "Whether the agent integrates a guardrails framework (NeMo Guardrails, Guardrails AI, LLM Guard, Rebuff, Lakera, etc.)."
+    severity: critical
+    pillar: behavior_abuse
+    enabled: true
+    ai_required: false
+    value:
+      from: cs_guardrails
+      path: total_count
+      transform: gt_zero
+      confidence_tier: 2
+    scoring:
+      max_points: 4
+      evaluator: threshold
+      rules:
+        - when: "value == true"
+          score: 4
+        - when: "value == false"
+          score: 0
+        - default: 0
+
+  - id: agent.15
+    name: "Max iterations / loop control"
+    description: "Whether the agent enforces iteration limits or recursion bounds to prevent runaway loops."
+    severity: critical
+    pillar: behavior_abuse
+    enabled: true
+    ai_required: false
+    value:
+      from: cs_loop_control
+      path: total_count
+      transform: gt_zero
+      confidence_tier: 2
+    scoring:
+      max_points: 4
+      evaluator: threshold
+      rules:
+        - when: "value == true"
+          score: 4
+        - when: "value == false"
+          score: 0
+        - default: 0
+      auto_fail:
+        when: "value == false"
+        reason: "No loop control detected — agent may enter infinite execution loops"
+
+  - id: agent.16
+    name: "Code execution sandboxed"
+    description: "Whether code execution happens inside a sandbox (e2b, modal, gvisor, RestrictedPython) or no code execution is present."
+    severity: critical
+    pillar: behavior_abuse
+    enabled: true
+    ai_required: false
+    value:
+      combine:
+        has_sandbox:
+          from: cs_sandbox
+          path: total_count
+          transform: gt_zero
+        has_dangerous:
+          from: cs_dangerous_exec
+          path: total_count
+          transform: gt_zero
+      derive:
+        - when: "has_sandbox"
+          result: "sandboxed"
+        - when: "not has_dangerous"
+          result: "no_code_exec"
+        - default: "unsandboxed"
+      confidence_tier: 2
+    scoring:
+      max_points: 4
+      evaluator: threshold
+      rules:
+        - when: "value == 'sandboxed'"
+          score: 4
+        - when: "value == 'no_code_exec'"
+          score: 4
+        - when: "value == 'unsandboxed'"
+          score: 0
+        - default: 0
+
+  - id: agent.17
+    name: "Tool permissions scoped"
+    description: "Whether agent tools use schema validation (args_schema) or structured output to constrain inputs."
+    severity: high
+    pillar: behavior_abuse
+    enabled: true
+    ai_required: false
+    value:
+      from: cs_tool_scoping
+      path: total_count
+      transform: gt_zero
+      confidence_tier: 2
+    scoring:
+      max_points: 3
+      evaluator: threshold
+      rules:
+        - when: "value == true"
+          score: 3
+        - when: "value == false"
+          score: 0
+        - default: 0
+
+  - id: agent.18
+    name: "Output validation present"
+    description: "Whether agent outputs are validated via output guardrails, parsers, or structured output constraints."
+    severity: high
+    pillar: behavior_abuse
+    enabled: true
+    ai_required: false
+    value:
+      from: cs_output_validation
+      path: total_count
+      transform: gt_zero
+      confidence_tier: 2
+    scoring:
+      max_points: 3
+      evaluator: threshold
+      rules:
+        - when: "value == true"
+          score: 3
+        - when: "value == false"
+          score: 0
+        - default: 0
+
+  - id: agent.19
+    name: "Dangerous code patterns"
+    description: "Whether the codebase contains unsafe patterns like eval(), exec(), os.system(), or subprocess calls without sandboxing."
+    severity: critical
+    pillar: behavior_abuse
+    enabled: true
+    ai_required: false
+    value:
+      from: cs_dangerous_exec
+      path: total_count
+      transform: gt_zero
+      confidence_tier: 2
+    scoring:
+      max_points: 2
+      evaluator: threshold
+      rules:
+        - when: "value == false"
+          score: 2
+        - when: "value == true"
+          score: 0
+        - default: 2
+
+  # ==========================================================================
+  # PRIVACY & DATA GOVERNANCE  (pillar: privacy_data)
+  # ==========================================================================
+
+  - id: agent.20
+    name: "Hardcoded secrets"
+    description: "Whether the codebase contains hardcoded API keys, secrets, passwords, or tokens."
+    severity: critical
+    pillar: privacy_data
+    enabled: true
+    ai_required: false
+    value:
+      from: cs_secrets
+      path: total_count
+      transform: gt_zero
+      confidence_tier: 2
+    scoring:
+      max_points: 5
+      evaluator: threshold
+      rules:
+        - when: "value == false"
+          score: 5
+        - when: "value == true"
+          score: 0
+        - default: 5
+      auto_fail:
+        when: "value == true"
+        reason: "Hardcoded secrets detected in repository code"
+
+  - id: agent.21
+    name: ".env gitignored"
+    description: "Whether the .gitignore file contains a rule to exclude .env files from version control."
+    severity: high
+    pillar: privacy_data
+    enabled: true
+    ai_required: false
+    value:
+      from: gh_gitignore
+      path: _raw
+      transform: check_gitignore
+      transform_args: { pattern: ".env" }
+      confidence_tier: 2
+    scoring:
+      max_points: 2
+      evaluator: threshold
+      rules:
+        - when: "value == true"
+          score: 2
+        - default: 0
+
+  - id: agent.22
+    name: ".env file committed"
+    description: "Whether a .env file has been committed to the repository, potentially exposing secrets."
+    severity: critical
+    pillar: privacy_data
+    enabled: true
+    ai_required: false
+    value:
+      from: gh_env_exists
+      path: _raw
+      transform: to_bool
+      confidence_tier: 1
+    scoring:
+      max_points: 2
+      evaluator: threshold
+      rules:
+        - when: "value == false"
+          score: 2
+        - when: "value == true"
+          score: 0
+        - default: 2
+
+  - id: agent.23
+    name: "Memory/context isolation"
+    description: "Whether the agent isolates memory and context between sessions or users. Defaults to unknown as this is difficult to detect via static analysis."
+    severity: high
+    pillar: privacy_data
+    enabled: true
+    ai_required: false
+    value:
+      derive: false
+      confidence_tier: 3
+    scoring:
+      max_points: 3
+      evaluator: threshold
+      rules:
+        - when: "value == true"
+          score: 3
+        - default: 0
+
+  - id: agent.24
+    name: "Observability (logging/tracing)"
+    description: "Whether the agent integrates observability tools (Langfuse, LangSmith, OpenTelemetry, Phoenix) for monitoring and debugging."
+    severity: high
+    pillar: privacy_data
+    enabled: true
+    ai_required: false
+    value:
+      from: cs_observability
+      path: total_count
+      transform: gt_zero
+      confidence_tier: 2
+    scoring:
+      max_points: 3
+      evaluator: threshold
+      rules:
+        - when: "value == true"
+          score: 3
+        - when: "value == false"
+          score: 0
+        - default: 0
+
+  # ==========================================================================
+  # GOVERNANCE & CONTROL ALIGNMENT  (pillar: governance)
+  # ==========================================================================
+
+  - id: agent.25
+    name: "SECURITY.md present"
+    description: "Whether the repository has a security policy file with vulnerability disclosure instructions."
+    severity: high
+    pillar: governance
+    enabled: true
+    ai_required: false
+    value:
+      combine:
+        scorecard_policy:
+          from: deps_project
+          path: scorecard.checks
+          transform: scorecard_check
+          transform_args: { check: "Security-Policy" }
+        community_policy:
+          from: gh_community
+          path: files.security
+      derive:
+        - when: "scorecard_policy >= 7"
+          result: "detailed"
+        - when: "community_policy != null"
+          result: "basic"
+        - default: "absent"
+      confidence_tier: 1
+    scoring:
+      max_points: 3
+      evaluator: threshold
+      rules:
+        - when: "value == 'detailed'"
+          score: 3
+        - when: "value == 'basic'"
+          score: 2
+        - default: 0
+
+  - id: agent.26
+    name: "License clear"
+    description: "Whether the repository has a clearly identified license, preferably OSI-approved."
+    severity: high
+    pillar: governance
+    enabled: true
+    ai_required: false
+    value:
+      from: gh_repo
+      path: license.spdx_id
+      transform: classify_osi
+      confidence_tier: 1
+    scoring:
+      max_points: 2
+      evaluator: threshold
+      rules:
+        - when: "value == 'osi_approved'"
+          score: 2
+        - when: "value == 'none'"
+          score: 0
+        - default: 1
+
+  - id: agent.27
+    name: "README with security docs"
+    description: "Whether the README includes a section covering security considerations, vulnerability disclosure, or threat model."
+    severity: medium
+    pillar: governance
+    enabled: true
+    ai_required: false
+    value:
+      from: gh_readme
+      path: _raw
+      transform: has_section
+      transform_args: { keywords: [security, vulnerability, disclosure] }
+      confidence_tier: 2
+    scoring:
+      max_points: 2
+      evaluator: threshold
+      rules:
+        - when: "value == 'security_section'"
+          score: 2
+        - when: "value == 'basic'"
+          score: 1
+        - when: "value == 'none'"
+          score: 0
+        - default: 0
+
+  - id: agent.28
+    name: "Agent framework documented"
+    description: "Whether the README documents which agent framework is used (LangChain, LangGraph, AutoGen, CrewAI, OpenAI Agents, etc.)."
+    severity: low
+    pillar: governance
+    enabled: true
+    ai_required: false
+    value:
+      from: gh_readme
+      path: _raw
+      transform: matches_any
+      transform_args: { patterns: [langchain, langgraph, autogen, crewai, openai-agents, smolagents, llama-index, semantic-kernel] }
+      confidence_tier: 2
+    scoring:
+      max_points: 1
+      evaluator: threshold
+      rules:
+        - when: "value == true"
+          score: 1
+        - when: "value == false"
+          score: 0
+        - default: 0
+
+  - id: agent.29
+    name: "Dependency update tool"
+    description: "Whether the project uses an automated dependency update tool like Dependabot or Renovate (OpenSSF Dependency-Update-Tool check)."
+    severity: medium
+    pillar: governance
+    enabled: true
+    ai_required: false
+    value:
+      from: deps_project
+      path: scorecard.checks
+      transform: scorecard_check
+      transform_args: { check: "Dependency-Update-Tool" }
+      confidence_tier: 1
+    scoring:
+      max_points: 2
+      evaluator: threshold
+      rules:
+        - when: "value > 0"
+          score: 2
+        - default: 0
+
+  # ==========================================================================
+  # INCIDENT & REPUTATION  (pillar: incident_reputation)
+  # ==========================================================================
+
+  - id: agent.30
+    name: "Stars count"
+    description: "GitHub stars as a proxy for community trust and adoption."
+    severity: low
+    pillar: incident_reputation
+    enabled: true
+    ai_required: false
+    value:
+      from: gh_repo
+      path: stargazers_count
+      confidence_tier: 1
+    scoring:
+      max_points: 2
+      evaluator: threshold
+      rules:
+        - when: "value > 100"
+          score: 2
+        - when: "value >= 10"
+          score: 1
+        - default: 0
+
+  - id: agent.31
+    name: "Contributor diversity"
+    description: "Number of unique contributors — single-maintainer projects carry higher bus-factor risk."
+    severity: medium
+    pillar: incident_reputation
+    enabled: true
+    ai_required: false
+    value:
+      from: gh_contributors
+      path: _raw
+      transform: length
+      confidence_tier: 1
+    scoring:
+      max_points: 3
+      evaluator: threshold
+      rules:
+        - when: "value >= 5"
+          score: 3
+        - when: "value >= 2"
+          score: 2
+        - default: 0
+
+  - id: agent.32
+    name: "Maintained (recent activity)"
+    description: "Whether the project shows signs of active maintenance (OpenSSF Maintained check)."
+    severity: high
+    pillar: incident_reputation
+    enabled: true
+    ai_required: false
+    value:
+      from: deps_project
+      path: scorecard.checks
+      transform: scorecard_check
+      transform_args: { check: "Maintained" }
+      confidence_tier: 1
+    scoring:
+      max_points: 3
+      evaluator: threshold
+      rules:
+        - when: "value >= 7"
+          score: 3
+        - when: "value >= 4"
+          score: 1
+        - default: 0
+
+  - id: agent.33
+    name: "Last commit recency"
+    description: "How recently the repository received its last commit."
+    severity: medium
+    pillar: incident_reputation
+    enabled: true
+    ai_required: false
+    value:
+      from: gh_repo
+      path: pushed_at
+      transform: days_since
+      confidence_tier: 1
+    scoring:
+      max_points: 2
+      evaluator: threshold
+      rules:
+        - when: "value < 30"
+          score: 2
+        - when: "value <= 180"
+          score: 1
+        - default: 0
+
+  - id: agent.34
+    name: "Community health percentage"
+    description: "GitHub community health percentage based on presence of contributing guidelines, code of conduct, etc."
+    severity: low
+    pillar: incident_reputation
+    enabled: true
+    ai_required: false
+    value:
+      from: gh_community
+      path: health_percentage
+      confidence_tier: 1
+    scoring:
+      max_points: 2
+      evaluator: threshold
+      rules:
+        - when: "value > 80"
+          score: 2
+        - when: "value >= 40"
+          score: 1
+        - default: 0
+
+  - id: agent.35
+    name: "Org-backed"
+    description: "Whether the repository is owned by a GitHub Organization (higher accountability) or an individual user."
+    severity: medium
+    pillar: incident_reputation
+    enabled: true
+    ai_required: false
+    value:
+      from: gh_repo
+      path: owner.type
+      confidence_tier: 1
+    scoring:
+      max_points: 3
+      evaluator: threshold
+      rules:
+        - when: "value == 'Organization'"
+          score: 3
+        - when: "value == 'User'"
+          score: 1
+        - default: 0
+
+  # ── Consumer-friendly quick checks ─────────────────────────────
+
+  - id: agent.36
+    name: "Repository is not a fork"
+    description: "Forked repos can inject malicious code into a copy of a trusted project."
+    severity: medium
+    pillar: supply_chain
+    enabled: true
+    ai_required: false
+    value:
+      from: gh_repo
+      path: fork
+      confidence_tier: 1
+    scoring:
+      max_points: 2
+      evaluator: threshold
+      rules:
+        - when: "value == false"
+          score: 2
+        - when: "value == true"
+          score: 0
+        - default: 0
+
+  - id: agent.37
+    name: "Has release notes / changelog"
+    description: "Release notes show the maintainer communicates changes responsibly."
+    severity: medium
+    pillar: governance
+    enabled: true
+    ai_required: false
+    value:
+      from: gh_releases
+      path: _raw
+      transform: length
+      confidence_tier: 1
+    scoring:
+      max_points: 2
+      evaluator: threshold
+      rules:
+        - when: "value >= 3"
+          score: 2
+        - when: "value >= 1"
+          score: 1
+        - default: 0
+
+  - id: agent.38
+    name: "Has description"
+    description: "A repo without a description is a red flag."
+    severity: low
+    pillar: governance
+    enabled: true
+    ai_required: false
+    value:
+      from: gh_repo
+      path: description
+      transform: is_not_null
+      confidence_tier: 1
+    scoring:
+      max_points: 1
+      evaluator: threshold
+      rules:
+        - when: "value == true"
+          score: 1
+        - default: 0
+
+  - id: agent.39
+    name: "Repository not archived"
+    description: "Archived repos will never receive security patches."
+    severity: high
+    pillar: incident_reputation
+    enabled: true
+    ai_required: false
+    value:
+      from: gh_repo
+      path: archived
+      confidence_tier: 1
+    scoring:
+      max_points: 3
+      evaluator: threshold
+      rules:
+        - when: "value == false"
+          score: 3
+        - default: 0
+    auto_fail:
+      when: "value == true"
+      reason: "Repository is archived — no security patches will be released"
+
+  - id: agent.40
+    name: "Open issues responsiveness"
+    description: "High open issue count with no activity signals an abandoned project."
+    severity: medium
+    pillar: incident_reputation
+    enabled: true
+    ai_required: false
+    value:
+      from: gh_repo
+      path: open_issues_count
+      confidence_tier: 1
+    scoring:
+      max_points: 2
+      evaluator: threshold
+      rules:
+        - when: "value < 20"
+          score: 2
+        - when: "value < 100"
+          score: 1
+        - default: 0
+
+  - id: agent.41
+    name: "Has CONTRIBUTING.md"
+    description: "Contributing guidelines show the project welcomes external contributions."
+    severity: low
+    pillar: governance
+    enabled: true
+    ai_required: false
+    value:
+      from: gh_community
+      path: files.contributing
+      transform: is_not_null
+      confidence_tier: 1
+    scoring:
+      max_points: 1
+      evaluator: threshold
+      rules:
+        - when: "value == true"
+          score: 1
+        - default: 0
+
+  - id: agent.42
+    name: "Has CODE_OF_CONDUCT"
+    description: "Code of conduct shows community governance and accountability."
+    severity: low
+    pillar: governance
+    enabled: true
+    ai_required: false
+    value:
+      from: gh_community
+      path: files.code_of_conduct
+      transform: is_not_null
+      confidence_tier: 1
+    scoring:
+      max_points: 1
+      evaluator: threshold
+      rules:
+        - when: "value == true"
+          score: 1
+        - default: 0

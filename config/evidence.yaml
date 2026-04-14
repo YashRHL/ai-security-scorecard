@@ -1,0 +1,16 @@
+confidence_tiers:
+  1: 1.0
+  2: 0.9
+  3: 0.7
+
+freshness_decay:
+  - max_age_days: 7
+    multiplier: 1.0
+  - max_age_days: 30
+    multiplier: 0.9
+  - max_age_days: 90
+    multiplier: 0.7
+  - max_age_days: 180
+    multiplier: 0.5
+  - max_age_days: null
+    multiplier: 0.3
