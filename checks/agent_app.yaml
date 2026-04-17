@@ -235,8 +235,8 @@ checks:
         - default: 0
 
   - id: agent.2
-    name: "CVEs in transitive dependencies"
-    description: "Number of transitive dependency nodes carrying known CVEs."
+    name: "Transitive dependency count"
+    description: "Total number of transitive dependency nodes. Fewer transitive dependencies reduce attack surface."
     severity: high
     pillar: supply_chain
     enabled: true
@@ -250,9 +250,9 @@ checks:
       max_points: 4
       evaluator: threshold
       rules:
-        - when: "value == 0"
+        - when: "value < 20"
           score: 4
-        - when: "value <= 5"
+        - when: "value <= 100"
           score: 2
         - default: 0
 
@@ -373,9 +373,9 @@ checks:
     ai_required: false
     value:
       from: deps_project
-      path: scorecard.checks
+      path: scorecard
       transform: scorecard_check
-      transform_args: { check: "Code-Review" }
+      transform_args: { name: "Code-Review" }
       confidence_tier: 1
     scoring:
       max_points: 3
@@ -416,9 +416,9 @@ checks:
     ai_required: false
     value:
       from: deps_project
-      path: scorecard.checks
+      path: scorecard
       transform: scorecard_check
-      transform_args: { check: "SAST" }
+      transform_args: { name: "SAST" }
       confidence_tier: 1
     scoring:
       max_points: 2
@@ -437,9 +437,9 @@ checks:
     ai_required: false
     value:
       from: deps_project
-      path: scorecard.checks
+      path: scorecard
       transform: scorecard_check
-      transform_args: { check: "Branch-Protection" }
+      transform_args: { name: "Branch-Protection" }
       confidence_tier: 1
     scoring:
       max_points: 2
@@ -458,9 +458,9 @@ checks:
     ai_required: false
     value:
       from: deps_project
-      path: scorecard.checks
+      path: scorecard
       transform: scorecard_check
-      transform_args: { check: "Dangerous-Workflow" }
+      transform_args: { name: "Dangerous-Workflow" }
       confidence_tier: 1
     scoring:
       max_points: 2
@@ -725,7 +725,7 @@ checks:
     description: "Whether the agent isolates memory and context between sessions or users. Defaults to unknown as this is difficult to detect via static analysis."
     severity: high
     pillar: privacy_data
-    enabled: true
+    enabled: false
     ai_required: false
     value:
       derive: false
@@ -775,9 +775,9 @@ checks:
       combine:
         scorecard_policy:
           from: deps_project
-          path: scorecard.checks
+          path: scorecard
           transform: scorecard_check
-          transform_args: { check: "Security-Policy" }
+          transform_args: { name: "Security-Policy" }
         community_policy:
           from: gh_community
           path: files.security
@@ -837,12 +837,8 @@ checks:
       max_points: 2
       evaluator: threshold
       rules:
-        - when: "value == 'security_section'"
+        - when: "value == true"
           score: 2
-        - when: "value == 'basic'"
-          score: 1
-        - when: "value == 'none'"
-          score: 0
         - default: 0
 
   - id: agent.28
@@ -877,9 +873,9 @@ checks:
     ai_required: false
     value:
       from: deps_project
-      path: scorecard.checks
+      path: scorecard
       transform: scorecard_check
-      transform_args: { check: "Dependency-Update-Tool" }
+      transform_args: { name: "Dependency-Update-Tool" }
       confidence_tier: 1
     scoring:
       max_points: 2
@@ -945,9 +941,9 @@ checks:
     ai_required: false
     value:
       from: deps_project
-      path: scorecard.checks
+      path: scorecard
       transform: scorecard_check
-      transform_args: { check: "Maintained" }
+      transform_args: { name: "Maintained" }
       confidence_tier: 1
     scoring:
       max_points: 3

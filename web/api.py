@@ -47,6 +47,8 @@ class ScanResponse(BaseModel):
     pillars: list[PillarResult]
     top_positive: list[dict]
     top_negative: list[dict]
+    reference_url: str = ""
+    description: str = ""
 
 
 @app.post("/api/scan", response_model=ScanResponse)
@@ -86,6 +88,30 @@ async def scan(req: ScanRequest):
             checks=checks,
         ))
 
+    # Derive reference URL and description
+    ident = report.identifier
+    at = report.asset_type.value
+    ref_url = ""
+    desc = ""
+    if at == "genai_app":
+        ref_url = ident if ident.startswith("http") else f"https://{ident}"
+        desc = f"GenAI application at {ident}"
+    elif at == "agent_app":
+        ref_url = f"https://github.com/{ident}" if "github.com" not in ident else ident
+        desc = f"Agentic application repository"
+    elif at == "model":
+        ref_url = f"https://huggingface.co/{ident}"
+        desc = f"AI model on HuggingFace"
+    elif at == "mcp_server":
+        ref_url = f"https://registry.modelcontextprotocol.io"
+        desc = f"MCP server from the registry"
+
+    # Check catalog for a better description
+    for item in CATALOG:
+        if item["id"] == ident:
+            desc = item.get("desc", desc)
+            break
+
     return ScanResponse(
         identifier=report.identifier,
         asset_type=report.asset_type.value,
@@ -98,6 +124,8 @@ async def scan(req: ScanRequest):
         pillars=pillars,
         top_positive=[rc.model_dump() for rc in c.top_positive],
         top_negative=[rc.model_dump() for rc in c.top_negative],
+        reference_url=ref_url,
+        description=desc,
     )
 
 

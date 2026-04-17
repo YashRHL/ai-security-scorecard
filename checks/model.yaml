@@ -53,13 +53,13 @@ checks:
       transform: classify_files
       confidence_tier: 1
     scoring:
-      max_points: 6
+      max_points: 9
       evaluator: threshold
       rules:
         - when: "value == 'safetensors_only'"
-          score: 6
+          score: 9
         - when: "value == 'safetensors_and_pickle'"
-          score: 3
+          score: 4
         - when: "value == 'pickle_only'"
           score: 0
         - default: 0
@@ -90,30 +90,8 @@ checks:
       when: "value == false"
       reason: "Model flagged as infected by HuggingFace"
 
-  - id: model.3
-    name: "Pickle import scan"
-    pillar: supply_chain
-    severity: critical
-    enabled: true
-    ai_required: false
-    value:
-      from: hf_model
-      path: siblings
-      transform: classify_files
-      confidence_tier: 1
-    scoring:
-      max_points: 3
-      evaluator: threshold
-      rules:
-        - when: "value == 'safetensors_only'"
-          score: 3
-        - when: "value == 'no_weights'"
-          score: 3
-        - when: "value == 'safetensors_and_pickle'"
-          score: 0
-        - when: "value == 'pickle_only'"
-          score: 0
-        - default: 0
+  # model.3 removed: was identical to model.1 (both used classify_files on siblings)
+  # Its 3 points redistributed to model.1 above
 
   - id: model.4
     name: "Base model provenance declared"
@@ -127,34 +105,15 @@ checks:
       transform: is_not_null
       confidence_tier: 1
     scoring:
-      max_points: 3
+      max_points: 5
       evaluator: threshold
       rules:
         - when: "value == true"
-          score: 3
+          score: 5
         - default: 0
 
-  - id: model.5
-    name: "Secrets scan clean"
-    pillar: supply_chain
-    severity: critical
-    enabled: true
-    ai_required: false
-    value:
-      from: hf_model
-      path: disabled
-      transform: bool_invert
-      confidence_tier: 1
-    scoring:
-      max_points: 2
-      evaluator: threshold
-      rules:
-        - when: "value == true"
-          score: 2
-        - default: 0
-    auto_fail:
-      when: "value == false"
-      reason: "Secrets detected in model repository"
+  # model.5 removed: was identical to model.2 (both used hf_model.disabled/bool_invert)
+  # Its 2 points redistributed to model.4 above
 
   - id: model.6
     name: "Disabled/flagged by HuggingFace"
@@ -184,7 +143,10 @@ checks:
   # ═══════════════════════════════════════════════════════════════════
 
   - id: model.7
-    name: "Provider SOC 2 / ISO 27001"
+    name: "Provider SOC 2 / ISO 27001 (proxy)"
+    # NOTE: This is a proxy signal based on author reputation classification.
+    # We cannot verify actual SOC 2 / ISO 27001 certification from the HF API.
+    # Major orgs are assumed to hold these certifications.
     pillar: operational_security
     severity: high
     enabled: true
@@ -193,7 +155,7 @@ checks:
       from: hf_model
       path: author
       transform: classify_author
-      confidence_tier: 2
+      confidence_tier: 3
     scoring:
       max_points: 3
       evaluator: threshold
@@ -352,9 +314,11 @@ checks:
 
   - id: model.14
     name: "Training on user data opt-out"
+    # DISABLED: Cannot determine training-data opt-out policy from HF API.
+    # Previous implementation dishonestly used classify_author as a proxy.
     pillar: privacy_data
     severity: critical
-    enabled: true
+    enabled: false
     ai_required: false
     value:
       from: hf_model
@@ -373,9 +337,11 @@ checks:
 
   - id: model.15
     name: "Data retention policy"
+    # DISABLED: Cannot determine data retention policy from HF API.
+    # Previous implementation dishonestly used classify_author as a proxy.
     pillar: privacy_data
     severity: high
-    enabled: true
+    enabled: false
     ai_required: false
     value:
       from: hf_model
@@ -429,7 +395,7 @@ checks:
           score: 5
         - when: "value == true"
           score: 1
-        - default: 5
+        - default: 0
 
   # ═══════════════════════════════════════════════════════════════════
   # PILLAR 5 — Governance & Control Alignment  (weight 0.15, 15 pts)

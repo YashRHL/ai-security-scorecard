@@ -190,9 +190,9 @@ checks:
         - when: "value <= 3"
           score: 4
         - default: 0
-      auto_fail:
-        when: "any_critical_cve"
-        reason: "Critical CVE found in own code"
+      # auto_fail removed: mcp.1's value is a vuln count (not severity).
+      # Critical-vuln auto_fail is already handled by mcp.3 (max CVSS >= 7)
+      # and mcp.4 (CISA KEV match).
 
   - id: mcp.2
     name: "Known CVEs in dependencies"
@@ -690,7 +690,11 @@ checks:
     description: "Whether the repository contains hardcoded secrets or credentials. Low confidence — cannot reliably detect without authenticated deep scanning."
     severity: critical
     pillar: privacy_data
-    enabled: true
+    # Disabled: always returns false (scoring 4/4) because we have no
+    # authenticated code-search source to actually detect secrets.
+    # Re-enable once a secrets-scanning connector (e.g. GitHub secret
+    # scanning alerts API) is wired into the source DAG.
+    enabled: false
     ai_required: false
     value:
       combine: {}
@@ -1124,8 +1128,8 @@ checks:
         - default: 0
 
   - id: mcp.40
-    name: "Package age (not brand new)"
-    description: "Brand new packages are riskier — no track record, no community vetting. Published > 30 days ago is safer."
+    name: "Package age — npm only (not brand new)"
+    description: "Brand new packages are riskier — no track record, no community vetting. Published > 30 days ago is safer. Currently npm packages only."
     severity: medium
     pillar: incident_reputation
     enabled: true
@@ -1167,8 +1171,8 @@ checks:
         - default: 0
 
   - id: mcp.42
-    name: "Weekly download count"
-    description: "High downloads = real adoption and community vetting. Low downloads = nobody uses this."
+    name: "Weekly download count — npm only"
+    description: "High downloads = real adoption and community vetting. Low downloads = nobody uses this. Currently npm packages only."
     severity: medium
     pillar: incident_reputation
     enabled: true

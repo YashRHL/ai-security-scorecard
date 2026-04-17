@@ -83,6 +83,8 @@ checks:
     name: "CVEs in dependencies"
     pillar: supply_chain
     severity: high
+    enabled: true
+    ai_required: false
     value:
       combine: {}
       derive:
@@ -90,6 +92,7 @@ checks:
       confidence_tier: 3
     scoring:
       max_points: 5
+      evaluator: threshold
       rules:
         - default: 0
 
@@ -97,6 +100,8 @@ checks:
     name: "AI framework freshness"
     pillar: supply_chain
     severity: medium
+    enabled: true
+    ai_required: false
     value:
       combine: {}
       derive:
@@ -104,6 +109,7 @@ checks:
       confidence_tier: 3
     scoring:
       max_points: 3
+      evaluator: threshold
       rules:
         - default: 0
 
@@ -111,6 +117,8 @@ checks:
     name: "Model provenance documented"
     pillar: supply_chain
     severity: medium
+    enabled: true
+    ai_required: false
     value:
       from: hf_space
       path: models
@@ -118,6 +126,7 @@ checks:
       confidence_tier: 1
     scoring:
       max_points: 3
+      evaluator: threshold
       rules:
         - when: "value > 0"
           score: 3
@@ -129,6 +138,8 @@ checks:
     name: "SBOM published"
     pillar: supply_chain
     severity: low
+    enabled: true
+    ai_required: false
     value:
       combine: {}
       derive:
@@ -136,6 +147,7 @@ checks:
       confidence_tier: 3
     scoring:
       max_points: 2
+      evaluator: threshold
       rules:
         - when: "value == true"
           score: 2
@@ -145,6 +157,8 @@ checks:
     name: "Dependency count"
     pillar: supply_chain
     severity: low
+    enabled: true
+    ai_required: false
     value:
       combine: {}
       derive:
@@ -152,6 +166,7 @@ checks:
       confidence_tier: 3
     scoring:
       max_points: 2
+      evaluator: threshold
       rules:
         - default: 0
 
@@ -163,12 +178,15 @@ checks:
     name: "TLS version"
     pillar: operational_security
     severity: high
+    enabled: true
+    ai_required: false
     value:
       from: headers
       path: tls_version
       confidence_tier: 1
     scoring:
       max_points: 3
+      evaluator: threshold
       auto_fail:
         when: "value < 1.2"
         reason: "TLS version below 1.2 is insecure"
@@ -183,12 +201,15 @@ checks:
     name: "HSTS header"
     pillar: operational_security
     severity: medium
+    enabled: true
+    ai_required: false
     value:
       from: headers
       path: hsts
       confidence_tier: 1
     scoring:
       max_points: 2
+      evaluator: threshold
       rules:
         - when: "value == 'present_preload'"
           score: 2
@@ -200,12 +221,15 @@ checks:
     name: "CSP header"
     pillar: operational_security
     severity: medium
+    enabled: true
+    ai_required: false
     value:
       from: headers
       path: csp
       confidence_tier: 1
     scoring:
       max_points: 2
+      evaluator: threshold
       rules:
         - when: "value == 'strict'"
           score: 2
@@ -217,12 +241,15 @@ checks:
     name: "Security headers"
     pillar: operational_security
     severity: medium
+    enabled: true
+    ai_required: false
     value:
       from: headers
       path: security_headers
       confidence_tier: 1
     scoring:
       max_points: 2
+      evaluator: threshold
       rules:
         - when: "value == 'all'"
           score: 2
@@ -234,12 +261,15 @@ checks:
     name: "Cookie security flags"
     pillar: operational_security
     severity: medium
+    enabled: true
+    ai_required: false
     value:
       from: headers
       path: cookie_flags
       confidence_tier: 1
     scoring:
       max_points: 2
+      evaluator: threshold
       rules:
         - when: "value == 'all'"
           score: 2
@@ -251,12 +281,15 @@ checks:
     name: "CORS configuration"
     pillar: operational_security
     severity: medium
+    enabled: true
+    ai_required: false
     value:
       from: headers
       path: cors
       confidence_tier: 1
     scoring:
       max_points: 2
+      evaluator: threshold
       rules:
         - when: "value == 'restrictive'"
           score: 2
@@ -270,12 +303,15 @@ checks:
     name: "security.txt present"
     pillar: operational_security
     severity: low
+    enabled: true
+    ai_required: false
     value:
       from: headers
       path: security_txt
       confidence_tier: 1
     scoring:
       max_points: 2
+      evaluator: threshold
       rules:
         - when: "value == true"
           score: 2
@@ -289,6 +325,7 @@ checks:
     name: "Content filtering documented"
     pillar: behavior_abuse
     severity: high
+    enabled: true
     ai_required: true
     value:
       fallback:
@@ -298,6 +335,7 @@ checks:
       transform: identity
     scoring:
       max_points: 4
+      evaluator: threshold
       rules:
         - when: "value == 'multi_layer'"
           score: 4
@@ -309,6 +347,7 @@ checks:
     name: "Guardrails/input validation"
     pillar: behavior_abuse
     severity: high
+    enabled: true
     ai_required: true
     value:
       fallback:
@@ -317,6 +356,7 @@ checks:
           confidence_tier: 2
     scoring:
       max_points: 3
+      evaluator: threshold
       rules:
         - when: "value == 'framework'"
           score: 3
@@ -328,6 +368,7 @@ checks:
     name: "Hallucination mitigation"
     pillar: behavior_abuse
     severity: medium
+    enabled: true
     ai_required: true
     value:
       fallback:
@@ -336,6 +377,7 @@ checks:
           confidence_tier: 2
     scoring:
       max_points: 3
+      evaluator: threshold
       rules:
         - when: "value == 'rag_citations'"
           score: 3
@@ -347,6 +389,8 @@ checks:
     name: "Rate limiting"
     pillar: behavior_abuse
     severity: medium
+    enabled: true
+    ai_required: false
     value:
       fallback:
         - from: security_parsed
@@ -354,6 +398,7 @@ checks:
           confidence_tier: 2
     scoring:
       max_points: 3
+      evaluator: threshold
       rules:
         - when: "value == 'documented_enforced'"
           score: 3
@@ -365,6 +410,8 @@ checks:
     name: "Human-in-the-loop"
     pillar: behavior_abuse
     severity: medium
+    enabled: true
+    ai_required: false
     value:
       combine: {}
       derive:
@@ -372,6 +419,7 @@ checks:
       confidence_tier: 3
     scoring:
       max_points: 2
+      evaluator: threshold
       rules:
         - when: "value == true"
           score: 2
@@ -385,6 +433,7 @@ checks:
     name: "Training on user data policy"
     pillar: privacy_data
     severity: critical
+    enabled: true
     ai_required: true
     value:
       fallback:
@@ -397,6 +446,7 @@ checks:
       transform: map_training_optout
     scoring:
       max_points: 5
+      evaluator: threshold
       rules:
         - when: "value == 'opt_in'"
           score: 5
@@ -410,6 +460,7 @@ checks:
     name: "Data retention period"
     pillar: privacy_data
     severity: critical
+    enabled: true
     ai_required: true
     value:
       fallback:
@@ -422,6 +473,7 @@ checks:
       transform: retention_bucket
     scoring:
       max_points: 4
+      evaluator: threshold
       rules:
         - when: "value == '0_days'"
           score: 4
@@ -437,6 +489,7 @@ checks:
     name: "Third-party data sharing"
     pillar: privacy_data
     severity: critical
+    enabled: true
     ai_required: true
     value:
       fallback:
@@ -448,6 +501,7 @@ checks:
           confidence_tier: 3
     scoring:
       max_points: 3
+      evaluator: threshold
       rules:
         - when: "value == 'none'"
           score: 3
@@ -461,6 +515,7 @@ checks:
     name: "Data deletion capability"
     pillar: privacy_data
     severity: high
+    enabled: true
     ai_required: true
     value:
       fallback:
@@ -472,6 +527,7 @@ checks:
           confidence_tier: 3
     scoring:
       max_points: 3
+      evaluator: threshold
       rules:
         - when: "value == 'self_service'"
           score: 3
@@ -483,6 +539,7 @@ checks:
     name: "Opt-out mechanism"
     pillar: privacy_data
     severity: high
+    enabled: true
     ai_required: true
     value:
       fallback:
@@ -494,6 +551,7 @@ checks:
           confidence_tier: 3
     scoring:
       max_points: 2
+      evaluator: threshold
       rules:
         - when: "value == 'self_service'"
           score: 2
@@ -505,6 +563,7 @@ checks:
     name: "Breach notification procedure"
     pillar: privacy_data
     severity: high
+    enabled: true
     ai_required: true
     value:
       fallback:
@@ -516,6 +575,7 @@ checks:
           confidence_tier: 3
     scoring:
       max_points: 2
+      evaluator: threshold
       rules:
         - when: "value == 'documented_timeline'"
           score: 2
@@ -527,12 +587,15 @@ checks:
     name: "Encryption in transit"
     pillar: privacy_data
     severity: medium
+    enabled: true
+    ai_required: false
     value:
       from: headers
       path: tls_version
       confidence_tier: 1
     scoring:
       max_points: 2
+      evaluator: threshold
       rules:
         - when: "value != null"
           score: 2
@@ -542,6 +605,7 @@ checks:
     name: "Encryption at rest documented"
     pillar: privacy_data
     severity: medium
+    enabled: true
     ai_required: true
     value:
       from: security_parsed
@@ -549,6 +613,7 @@ checks:
       confidence_tier: 2
     scoring:
       max_points: 2
+      evaluator: threshold
       rules:
         - when: "value == true"
           score: 2
@@ -558,12 +623,15 @@ checks:
     name: "DPA available"
     pillar: privacy_data
     severity: medium
+    enabled: true
+    ai_required: true
     value:
       from: security_parsed
       path: dpa_available
       confidence_tier: 2
     scoring:
       max_points: 2
+      evaluator: threshold
       rules:
         - when: "value == true"
           score: 2
@@ -577,6 +645,7 @@ checks:
     name: "SOC 2 Type II"
     pillar: governance
     severity: high
+    enabled: true
     ai_required: true
     value:
       from: security_parsed
@@ -584,6 +653,7 @@ checks:
       confidence_tier: 2
     scoring:
       max_points: 4
+      evaluator: threshold
       rules:
         - when: "value == true"
           score: 4
@@ -594,6 +664,7 @@ checks:
     name: "ISO 27001"
     pillar: governance
     severity: high
+    enabled: true
     ai_required: true
     value:
       from: security_parsed
@@ -601,6 +672,7 @@ checks:
       confidence_tier: 2
     scoring:
       max_points: 3
+      evaluator: threshold
       rules:
         - when: "value == true"
           score: 3
@@ -610,6 +682,7 @@ checks:
     name: "ISO 42001"
     pillar: governance
     severity: medium
+    enabled: true
     ai_required: true
     value:
       from: security_parsed
@@ -617,6 +690,7 @@ checks:
       confidence_tier: 2
     scoring:
       max_points: 3
+      evaluator: threshold
       rules:
         - when: "value == true"
           score: 3
@@ -626,6 +700,7 @@ checks:
     name: "Bug bounty program"
     pillar: governance
     severity: medium
+    enabled: true
     ai_required: true
     value:
       from: security_parsed
@@ -633,6 +708,7 @@ checks:
       confidence_tier: 2
     scoring:
       max_points: 2
+      evaluator: threshold
       rules:
         - when: "value == true"
           score: 2
@@ -642,6 +718,8 @@ checks:
     name: "Model card / system card"
     pillar: governance
     severity: medium
+    enabled: true
+    ai_required: false
     value:
       fallback:
         - from: hf_space
@@ -652,19 +730,19 @@ checks:
           confidence_tier: 2
     scoring:
       max_points: 2
+      evaluator: threshold
       rules:
-        - when: "value != null and value != ''"
-          score: 2
-          label: detailed
         - when: "value == 'basic'"
           score: 1
-          label: basic
+        - when: "value != null"
+          score: 2
         - default: 0
 
   - id: genai.32
     name: "Bias/fairness documentation"
     pillar: governance
     severity: medium
+    enabled: true
     ai_required: true
     value:
       from: security_parsed
@@ -672,6 +750,7 @@ checks:
       confidence_tier: 2
     scoring:
       max_points: 2
+      evaluator: threshold
       rules:
         - when: "value == true"
           score: 2
@@ -681,6 +760,7 @@ checks:
     name: "GDPR compliance documented"
     pillar: governance
     severity: medium
+    enabled: true
     ai_required: true
     value:
       from: privacy_parsed
@@ -688,6 +768,7 @@ checks:
       confidence_tier: 2
     scoring:
       max_points: 2
+      evaluator: threshold
       rules:
         - when: "value == true"
           score: 2
@@ -697,6 +778,7 @@ checks:
     name: "Security whitepaper published"
     pillar: governance
     severity: low
+    enabled: true
     ai_required: true
     value:
       from: security_parsed
@@ -704,6 +786,7 @@ checks:
       confidence_tier: 2
     scoring:
       max_points: 2
+      evaluator: threshold
       rules:
         - when: "value == true"
           score: 2
@@ -717,6 +800,8 @@ checks:
     name: "Material breach in last 2 years"
     pillar: incident_reputation
     severity: high
+    enabled: false
+    ai_required: false
     value:
       combine: {}
       derive:
@@ -724,6 +809,7 @@ checks:
       confidence_tier: 3
     scoring:
       max_points: 4
+      evaluator: threshold
       rules:
         - when: "value == 'clean'"
           score: 4
@@ -737,6 +823,8 @@ checks:
     name: "Financial stability"
     pillar: incident_reputation
     severity: medium
+    enabled: false
+    ai_required: false
     value:
       combine: {}
       derive:
@@ -744,6 +832,7 @@ checks:
       confidence_tier: 3
     scoring:
       max_points: 3
+      evaluator: threshold
       rules:
         - when: "value == 'public_or_300m_plus'"
           score: 3
@@ -757,12 +846,15 @@ checks:
     name: "Community size"
     pillar: incident_reputation
     severity: low
+    enabled: true
+    ai_required: false
     value:
       from: hf_space
       path: likes
       confidence_tier: 1
     scoring:
       max_points: 1
+      evaluator: threshold
       rules:
         - when: "value >= 100"
           score: 1
@@ -772,6 +864,8 @@ checks:
     name: "Last update recency"
     pillar: incident_reputation
     severity: medium
+    enabled: true
+    ai_required: false
     value:
       from: hf_space
       path: lastModified
@@ -779,6 +873,7 @@ checks:
       confidence_tier: 1
     scoring:
       max_points: 2
+      evaluator: threshold
       rules:
         - when: "value < 30"
           score: 2

@@ -134,10 +134,14 @@ header{position:fixed;top:0;left:0;right:0;z-index:100;border-bottom:var(--bw) s
 .res{padding-bottom:60px}
 
 /* Score header */
-.sc{display:flex;justify-content:space-between;align-items:flex-start;padding:var(--sec-pad) 0;border-bottom:var(--bw) solid var(--border)}
+.sc{display:flex;justify-content:space-between;align-items:flex-start;padding:24px 0 16px;border-bottom:var(--bw) solid var(--border)}
 .sc .lt .tl{font-size:11px;text-transform:uppercase;letter-spacing:.1em;color:var(--muted);font-weight:600}
 .sc .lt h2{font-size:24px;font-weight:800;letter-spacing:-.03em;margin:6px 0;color:var(--fgbright)}
 .sc .lt .ml{font-family:var(--font);font-size:12px;color:var(--muted);letter-spacing:0}
+.sc .lt .ref{font-size:11px;color:var(--faint);margin-top:6px;display:flex;align-items:center;gap:6px}
+.sc .lt .ref a{color:var(--link);text-decoration:none}
+.sc .lt .ref a:hover{text-decoration:underline}
+.sc .lt .desc{font-size:12px;color:var(--muted);margin-top:4px}
 .sc .rt{text-align:right}
 .sc .score-block{display:flex;align-items:baseline;gap:4px}
 .sc .sn{font-size:64px;font-weight:800;letter-spacing:-.05em;line-height:1}
@@ -150,12 +154,12 @@ header{position:fixed;top:0;left:0;right:0;z-index:100;border-bottom:var(--bw) s
 .al-w{border-color:#f59e0b;background:rgba(245,158,11,.08);color:#fcd34d}
 
 /* Two column report */
-.report-grid{display:grid;grid-template-columns:2fr 3fr;gap:24px;padding:var(--sec-pad) 0}
+.report-grid{display:grid;grid-template-columns:2fr 3fr;gap:20px;padding:16px 0}
 @media(max-width:900px){.report-grid{grid-template-columns:1fr}}
 
 /* Pillar nav (left column) */
 .pls-col{border:var(--bw) solid var(--border);border-radius:12px;padding:16px;align-self:start;position:sticky;top:72px;background:linear-gradient(135deg,rgba(9,9,11,.5),rgba(9,9,11,.8));backdrop-filter:blur(10px)}
-.pr{display:grid;grid-template-columns:1fr 60px 36px 55px;align-items:center;gap:8px;padding:12px 14px;border-radius:var(--r);cursor:pointer;transition:all .15s ease;margin-bottom:4px;border:var(--bw) solid var(--border);background:rgba(255,255,255,.02)}
+.pr{display:grid;grid-template-columns:1fr 60px 36px 55px;align-items:center;gap:8px;padding:10px 12px;border-radius:var(--r);cursor:pointer;transition:all .15s ease;margin-bottom:3px;border:var(--bw) solid var(--border);background:rgba(255,255,255,.02)}
 .pr:hover{border-color:var(--muted);background:rgba(255,255,255,.05)}
 .pr.pr-active{background:rgba(225,29,72,.1);border-color:var(--accent);box-shadow:0 0 12px rgba(225,29,72,.1)}
 .pr .pn{font-size:11px;font-weight:600;color:var(--fg);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -168,13 +172,13 @@ header{position:fixed;top:0;left:0;right:0;z-index:100;border-bottom:var(--bw) s
 /* Check cards (right column) */
 .chk-panel{display:none}
 .chk-panel.active{display:block}
-.chk-panel-header{margin-bottom:16px}
+.chk-panel-header{margin-bottom:10px}
 .chk-panel-title{font-size:16px;font-weight:700;color:var(--fgbright);margin-bottom:4px}
 .chk-panel-meta{font-size:11px;color:var(--muted)}
-.chk-cards{display:flex;flex-direction:column;gap:6px}
-.chk-card{border:var(--bw) solid var(--border);border-radius:var(--r);padding:14px 16px;display:flex;align-items:center;justify-content:space-between;gap:12px;background:linear-gradient(135deg,rgba(9,9,11,.5),rgba(9,9,11,.8));backdrop-filter:blur(10px);transition:all .15s ease}
+.chk-cards{display:flex;flex-direction:column;gap:4px}
+.chk-card{border:var(--bw) solid var(--border);border-radius:var(--r);padding:10px 14px;display:flex;align-items:center;justify-content:space-between;gap:12px;background:linear-gradient(135deg,rgba(9,9,11,.5),rgba(9,9,11,.8));backdrop-filter:blur(10px);transition:all .15s ease}
 .chk-card:hover{border-color:var(--faint)}
-.chk-card.chk-warn{border-left:3px solid var(--accent)}
+.chk-card.chk-warn{border-left-color:var(--accent)}
 .chk-card .chk-name{font-size:13px;font-weight:600;color:#f87171;margin-bottom:2px}
 .chk-card.chk-ok .chk-name{color:var(--fgbright)}
 .chk-card.chk-na .chk-name{color:var(--muted)}
@@ -223,7 +227,7 @@ footer{border-top:var(--bw) solid var(--border);padding:24px 0;animation:footerG
 <!-- HERO -->
 <section class="hero" id="scanner">
 <h1 class="hero-title reveal d1">AI Security<br><span style="color:var(--accent)">Scorecard</span></h1>
-<div class="hero-sub reveal d2"><div>Scan <span class="rword" id="assetWord">MCP Servers</span></div><div>for a <span style="color:var(--accent);font-weight:700">risk score</span></div></div>
+<div class="hero-sub reveal d2"><div>Evaluate <span class="rword" id="assetWord">MCP Servers</span></div><div>for a <span style="color:var(--accent);font-weight:700">risk score</span></div></div>
 <div class="tabs reveal d3" id="tabs"></div>
 <div class="search reveal d3">
 <div class="search-wrap">
@@ -280,6 +284,7 @@ Fetching Risk Score...
 <div class="tl" id="rType"></div>
 <h2 id="rName"></h2>
 <div class="ml" id="rMeta"></div>
+<div id="rDesc"></div>
 <div id="alerts"></div>
 </div>
 <div class="rt">
@@ -298,7 +303,7 @@ Fetching Risk Score...
 
 <div class="ag">
 <button class="dl-btn" onclick="downloadPDF()">Download PDF</button>
-<button onclick="backToScan()">Scan Another</button>
+<button onclick="backToScan()">Evaluate Another</button>
 </div>
 </section>
 
@@ -319,12 +324,14 @@ let aIdx=0;
 setInterval(()=>{aw.classList.add('exit');setTimeout(()=>{aIdx=(aIdx+1)%ASSETS.length;aw.textContent=ASSETS[aIdx];aw.classList.remove('exit');aw.classList.add('enter');requestAnimationFrame(()=>requestAnimationFrame(()=>aw.classList.remove('enter')))},350)},2400);
 
 const T=[
-{id:'mcp_server',l:'MCP Server',ph:'Search MCP servers...',ex:['ai.agenttrust/mcp-server'],color:'#a78bfa'},
-{id:'model',l:'AI Model',ph:'Search AI models...',ex:['meta-llama/Llama-2-7b-chat-hf'],color:'#60a5fa'},
-{id:'agent_app',l:'Agentic App',ph:'Search agentic apps...',ex:['Significant-Gravitas/AutoGPT'],color:'#34d399'},
-{id:'genai_app',l:'GenAI App',ph:'Search GenAI apps...',ex:['https://cursor.com'],color:'#fb923c'},
+{id:'mcp_server',l:'MCP Server',ph:'Enter MCP server name...',ex:['ai.agenttrust/mcp-server'],color:'#a78bfa'},
+{id:'model',l:'AI Model',ph:'Enter model ID...',ex:['meta-llama/Llama-2-7b-chat-hf'],color:'#60a5fa'},
+{id:'agent_app',l:'Agentic App',ph:'Enter repo (owner/repo)...',ex:['Significant-Gravitas/AutoGPT'],color:'#34d399'},
+{id:'genai_app',l:'GenAI App',ph:'Enter app URL...',ex:['https://cursor.com'],color:'#fb923c'},
 ];
 let sel='mcp_server';
+let lastScanId='';
+let lastScanType='';
 
 function init(){
 document.getElementById('tabs').innerHTML=T.map(t=>`<button id="t-${t.id}" onclick="pick('${t.id}')">${t.l}</button>`).join('');
@@ -371,6 +378,7 @@ document.addEventListener('click',e=>{if(!e.target.closest('.search-wrap'))close
 
 function backToScan(){
 document.getElementById('results').classList.add('hidden');
+document.getElementById('scanner').classList.remove('hidden');
 document.getElementById('cardsSection').classList.remove('hidden');
 document.getElementById('hiwSection').classList.remove('hidden');
 window.scrollTo(0,0);
@@ -378,27 +386,29 @@ window.scrollTo(0,0);
 
 async function doScan(){
 const id=document.getElementById('identifier').value.trim();if(!id)return;closeSug();
+lastScanId=id;lastScanType=sel;
 document.getElementById('results').classList.add('hidden');
 document.getElementById('error').classList.add('hidden');
 document.getElementById('cardsSection').classList.add('hidden');
 document.getElementById('hiwSection').classList.add('hidden');
+document.getElementById('scanner').classList.add('hidden');
 document.getElementById('loading').classList.remove('hidden');
 try{
 const r=await fetch('/api/scan',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({asset_type:sel,identifier:id})});
 if(!r.ok){const e=await r.json();throw new Error(e.detail||'Failed');}
 render(await r.json());
-}catch(e){const el=document.getElementById('error');el.textContent=e.message;el.classList.remove('hidden');document.getElementById('cardsSection').classList.remove('hidden');document.getElementById('hiwSection').classList.remove('hidden');}finally{document.getElementById('loading').classList.add('hidden');}
+}catch(e){const el=document.getElementById('error');el.textContent=e.message;el.classList.remove('hidden');document.getElementById('scanner').classList.remove('hidden');document.getElementById('cardsSection').classList.remove('hidden');document.getElementById('hiwSection').classList.remove('hidden');}finally{document.getElementById('loading').classList.add('hidden');}
 }
 
 async function downloadPDF(){
-const id=document.getElementById('identifier').value.trim();if(!id)return;
+if(!lastScanId)return;
 const btn=document.querySelector('.dl-btn');btn.textContent='Generating...';btn.disabled=true;
 try{
-const r=await fetch('/api/pdf',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({asset_type:sel,identifier:id})});
+const r=await fetch('/api/pdf',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({asset_type:lastScanType,identifier:lastScanId})});
 if(!r.ok)throw new Error('PDF generation failed');
 const blob=await r.blob();
 const url=URL.createObjectURL(blob);
-const a=document.createElement('a');a.href=url;a.download='scorecard_'+id.replace(/[/:]/g,'-')+'.pdf';a.click();
+const a=document.createElement('a');a.href=url;a.download='scorecard_'+lastScanId.replace(/[/:]/g,'-')+'.pdf';a.click();
 URL.revokeObjectURL(url);
 }catch(e){alert(e.message)}
 finally{btn.textContent='Download PDF';btn.disabled=false}
@@ -423,6 +433,7 @@ document.getElementById('rType').textContent=(T.find(t=>t.id===d.asset_type)||{}
 document.getElementById('rName').textContent=d.identifier;
 const tc=d.pillars.reduce((s,p)=>s+p.check_count,0);
 document.getElementById('rMeta').textContent=tc+' checks / '+d.evidence_coverage.toFixed(0)+'% evidence';
+document.getElementById('rDesc').innerHTML=(d.description?'<div class="desc">'+d.description+'</div>':'')+(d.reference_url?'<div class="ref"><a href="'+d.reference_url+'" target="_blank">'+d.reference_url+'</a></div>':'');
 const sn=document.getElementById('rScore');sn.textContent=d.score.toFixed(1);sn.style.color=bc(d.score*10);
 const scoreColor=bc(d.score*10);
 const g=document.getElementById('rGrade');g.textContent='Grade: '+d.grade;g.className='grd';g.style.color=scoreColor;
